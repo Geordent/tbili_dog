@@ -61,7 +61,8 @@
     "bookNow": "Book Now",
     "sending": "Sending...",
     "days": "{count, plural, one {# day} other {# days}}",
-    "discount": "Discount"
+    "discount": "Discount",
+    "loginRequired": "Please sign in or create an account to make a booking. This will allow you to track your reservations and manage your pets."
   },
   "services": {
     "hotel": {

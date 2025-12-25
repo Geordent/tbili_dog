@@ -29,6 +29,7 @@ import {
   AlertCircle,
   ChevronDown,
   Plus,
+  LogIn,
 } from 'lucide-react';
 import {
   PRICING,
@@ -324,6 +325,41 @@ export default function BookingForm() {
     return (
       <div className="flex items-center justify-center p-12">
         <Loader2 className="w-8 h-8 text-primary-500 animate-spin" />
+      </div>
+    );
+  }
+
+  // ============================================
+  // LOGIN REQUIRED STATE
+  // ============================================
+
+  if (!isLoggedIn) {
+    return (
+      <div className="bg-white rounded-3xl shadow-xl p-8 md:p-12 text-center animate-fade-in">
+        <div className="w-20 h-20 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-6">
+          <LogIn className="w-10 h-10 text-orange-500" />
+        </div>
+        <h3 className="text-2xl font-bold text-gray-900 mb-3">
+          {t('errors.unauthorized')}
+        </h3>
+        <p className="text-gray-600 mb-6 max-w-md mx-auto">
+          {t('booking.loginRequired')}
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <Link
+            href="/auth/login?returnTo=/"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 gradient-primary text-white font-bold rounded-xl shadow-lg shadow-orange-200 hover:opacity-90 transition-all"
+          >
+            <LogIn className="w-5 h-5" />
+            {t('auth.signIn')}
+          </Link>
+          <Link
+            href="/auth/register"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl transition-all"
+          >
+            {t('auth.signUp')}
+          </Link>
+        </div>
       </div>
     );
   }
