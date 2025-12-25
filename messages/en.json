@@ -1,0 +1,166 @@
+{
+  "common": {
+    "brandName": "TbiliDog",
+    "location": "Tbilisi",
+    "loading": "Loading...",
+    "error": "Error",
+    "success": "Success",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "edit": "Edit",
+    "back": "Back",
+    "next": "Next",
+    "submit": "Submit",
+    "required": "Required",
+    "optional": "Optional"
+  },
+  "nav": {
+    "home": "Home",
+    "booking": "Book Now",
+    "dashboard": "My Account",
+    "login": "Sign In",
+    "logout": "Sign Out",
+    "register": "Sign Up"
+  },
+  "hero": {
+    "badge": "Accepting bookings for January",
+    "title": "Cozy hotel for",
+    "titleHighlight": "your friend",
+    "subtitle": "While you travel or work — your pet rests in comfort and care. Individual approach to every guest.",
+    "trustBadges": {
+      "safety": "Safety",
+      "care": "24/7 Care",
+      "experience": "5+ years experience",
+      "flexible": "Flexible schedule"
+    }
+  },
+  "booking": {
+    "title": "Book a spot",
+    "subtitle": "Select dates and fill out the form — we'll contact you for confirmation",
+    "selectDates": "Select dates",
+    "checkIn": "Check-in",
+    "checkOut": "Check-out",
+    "selectService": "Select service",
+    "yourDetails": "Your details",
+    "yourName": "Your name",
+    "yourNamePlaceholder": "Enter your name",
+    "phone": "Phone",
+    "aboutPet": "About your pet",
+    "petName": "Pet name",
+    "petNamePlaceholder": "Enter pet name",
+    "petBreed": "Breed",
+    "petBreedPlaceholder": "e.g., Labrador",
+    "petAge": "Age (years)",
+    "breed": "Breed",
+    "age": "Age",
+    "paymentMethod": "Payment method",
+    "comment": "Comment",
+    "commentPlaceholder": "Pet's special needs, wishes...",
+    "total": "Total",
+    "bookNow": "Book Now",
+    "sending": "Sending...",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "discount": "Discount"
+  },
+  "services": {
+    "hotel": {
+      "name": "Dog Hotel",
+      "description": "Full boarding with 3 walks per day, meals included"
+    },
+    "daycare": {
+      "name": "Day Care",
+      "description": "Supervision from 9:00 to 19:00, games, socialization"
+    },
+    "grooming": {
+      "name": "Grooming",
+      "description": "Haircut, bathing, nail care"
+    }
+  },
+  "payment": {
+    "cash": "Cash on check-in",
+    "online": "Bank transfer"
+  },
+  "success": {
+    "title": "Booking submitted!",
+    "message": "We received your request and will contact you soon to confirm the booking.",
+    "dates": "Dates",
+    "pet": "Pet",
+    "newBooking": "Create new booking"
+  },
+  "features": {
+    "title": "Why choose us",
+    "subtitle": "We create a home atmosphere for every pet",
+    "homeComfort": {
+      "title": "Home Comfort",
+      "description": "No cages — only open space, soft beds and human attention"
+    },
+    "natureWalks": {
+      "title": "Nature Walks",
+      "description": "3 walks per day in green areas of Tbilisi. Active games and socialization"
+    },
+    "dailyPhotos": {
+      "title": "Daily Photos",
+      "description": "Daily photo and video reports in Telegram — you always know how your pet is doing"
+    }
+  },
+  "footer": {
+    "description": "Mini-hotel for dogs in Tbilisi. Individual approach and home atmosphere.",
+    "contacts": "Contacts",
+    "hours": "Working hours",
+    "checkInHours": "Check-in: 10:00 - 20:00",
+    "checkOutHours": "Check-out: 10:00 - 18:00",
+    "supervision": "Supervision 24/7",
+    "rights": "All rights reserved",
+    "madeWith": "Made with",
+    "inTbilisi": "in Tbilisi"
+  },
+  "auth": {
+    "signIn": "Sign In",
+    "signUp": "Sign Up",
+    "email": "Email",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "forgotPassword": "Forgot password?",
+    "noAccount": "Don't have an account?",
+    "hasAccount": "Already have an account?",
+    "orContinueWith": "Or continue with",
+    "google": "Continue with Google"
+  },
+  "dashboard": {
+    "title": "My Account",
+    "welcome": "Welcome, {name}!",
+    "myBookings": "My Bookings",
+    "myPets": "My Pets",
+    "profile": "Profile",
+    "noBookings": "You don't have any bookings yet",
+    "noPets": "You haven't added any pets yet",
+    "addPet": "Add Pet",
+    "editPet": "Edit Pet",
+    "editProfile": "Edit Profile",
+    "petNameRequired": "Please enter pet name",
+    "profileFieldsRequired": "Please fill in name and phone",
+    "confirmDeletePet": "Are you sure you want to delete this pet?",
+    "breedNotSpecified": "Breed not specified",
+    "years": "years",
+    "bookingStatus": {
+      "pending": "Pending",
+      "confirmed": "Confirmed",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled",
+      "completed": "Completed"
+    }
+  },
+  "errors": {
+    "required": "This field is required",
+    "invalidEmail": "Invalid email address",
+    "invalidPhone": "Invalid phone number",
+    "passwordMismatch": "Passwords don't match",
+    "passwordTooShort": "Password must be at least 6 characters",
+    "selectDates": "Please select dates",
+    "datesFull": "Selected dates are fully booked",
+    "maxPets": "You can book maximum 2 pets at once",
+    "somethingWrong": "Something went wrong. Please try again.",
+    "unauthorized": "Please sign in to continue"
+  }
+}

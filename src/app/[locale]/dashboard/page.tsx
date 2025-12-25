@@ -1,0 +1,96 @@
+// ============================================
+// Dashboard Page (Personal Cabinet)
+// ============================================
+
+import { redirect } from 'next/navigation';
+import { setRequestLocale } from 'next-intl/server';
+import { createClient } from '@supabase/supabase-js';
+import { createSupabaseServer } from '@/lib/supabase/server';
+import DashboardContent from './DashboardContent';
+
+// Untyped admin client for flexible operations
+function getAdminClient() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
+
+interface PageProps {
+  params: Promise<{ locale: string }>;
+}
+
+export default async function DashboardPage({ params }: PageProps) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+
+  const supabase = await createSupabaseServer();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/${locale}/auth/login`);
+  }
+
+  // Fetch profile by auth_user_id
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('auth_user_id', user.id)
+    .single();
+
+  // If no profile exists, create one using admin client (bypasses RLS)
+  if (!profile) {
+    const supabaseAdmin = getAdminClient();
+    const { error: createError } = await supabaseAdmin
+      .from('profiles')
+      .insert({
+        auth_user_id: user.id,
+        full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
+        phone: user.phone || '',
+      });
+
+    if (createError) {
+      console.error('Failed to create profile:', createError);
+    }
+  }
+
+  // Re-fetch profile after potential creation
+  const { data: finalProfile } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('auth_user_id', user.id)
+    .single();
+
+  // Type cast for finalProfile
+  const typedProfile = finalProfile as import('@/lib/supabase/types').Database['public']['Tables']['profiles']['Row'] | null;
+  const profileId = typedProfile?.id;
+
+  // Fetch pets using profile.id
+  const { data: pets } = profileId
+    ? await supabase.from('pets').select('*').eq('owner_id', profileId)
+    : { data: [] };
+
+  // Fetch bookings with pet info using profile.id
+  const { data: bookings } = profileId
+    ? await supabase
+        .from('bookings')
+        .select(`
+          *,
+          pet:pets(name, breed)
+        `)
+        .eq('user_id', profileId)
+        .order('created_at', { ascending: false })
+    : { data: [] };
+
+  return (
+    <DashboardContent
+      user={user}
+      profile={typedProfile}
+      pets={(pets || []) as import('@/lib/supabase/types').Database['public']['Tables']['pets']['Row'][]}
+      bookings={(bookings || []) as (import('@/lib/supabase/types').Database['public']['Tables']['bookings']['Row'] & { pet?: { name: string; breed: string | null } })[]}
+    />
+  );
+}

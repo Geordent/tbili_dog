@@ -1,0 +1,147 @@
+// ============================================
+// Zod Validation Schemas
+// ============================================
+
+import { z } from 'zod';
+
+// Phone regex: supports Georgian (+995), Russian (+7), and international formats
+const phoneRegex = /^[\+]?[(]?[0-9]{3}[)]?[-\s\.]?[0-9]{3}[-\s\.]?[0-9]{4,6}$/;
+
+// ============================================
+// BOOKING FORM SCHEMA
+// ============================================
+export const bookingFormSchema = z.object({
+  fullName: z
+    .string()
+    .min(2, 'errors.required')
+    .max(100, 'Name is too long'),
+
+  phone: z
+    .string()
+    .min(1, 'errors.required')
+    .regex(phoneRegex, 'errors.invalidPhone'),
+
+  petName: z
+    .string()
+    .min(1, 'errors.required')
+    .max(50, 'Pet name is too long'),
+
+  petBreed: z
+    .string()
+    .max(50, 'Breed name is too long')
+    .optional()
+    .or(z.literal('')),
+
+  petAge: z
+    .string()
+    .optional()
+    .or(z.literal('')),
+
+  serviceType: z.enum(['hotel', 'daycare', 'grooming']),
+
+  paymentMethod: z.enum(['cash', 'online']),
+
+  notes: z
+    .string()
+    .max(500, 'Notes are too long')
+    .optional()
+    .or(z.literal('')),
+
+  startDate: z.string().min(1, 'errors.selectDates'),
+
+  endDate: z.string().min(1, 'errors.selectDates'),
+
+  totalPrice: z.number().min(0),
+});
+
+export type BookingFormData = z.infer<typeof bookingFormSchema>;
+
+// ============================================
+// AUTH SCHEMAS
+// ============================================
+export const signInSchema = z.object({
+  email: z
+    .string()
+    .min(1, 'errors.required')
+    .email('errors.invalidEmail'),
+  password: z
+    .string()
+    .min(1, 'errors.required'),
+});
+
+export type SignInData = z.infer<typeof signInSchema>;
+
+export const signUpSchema = z.object({
+  fullName: z
+    .string()
+    .min(2, 'errors.required')
+    .max(100),
+  email: z
+    .string()
+    .min(1, 'errors.required')
+    .email('errors.invalidEmail'),
+  phone: z
+    .string()
+    .min(1, 'errors.required')
+    .regex(phoneRegex, 'errors.invalidPhone'),
+  password: z
+    .string()
+    .min(6, 'errors.passwordTooShort'),
+  confirmPassword: z
+    .string()
+    .min(1, 'errors.required'),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: 'errors.passwordMismatch',
+  path: ['confirmPassword'],
+});
+
+export type SignUpData = z.infer<typeof signUpSchema>;
+
+// ============================================
+// PET SCHEMA
+// ============================================
+export const petSchema = z.object({
+  name: z
+    .string()
+    .min(1, 'errors.required')
+    .max(50),
+  breed: z
+    .string()
+    .max(50)
+    .optional()
+    .or(z.literal('')),
+  age: z
+    .number()
+    .min(0)
+    .max(30)
+    .optional(),
+  notes: z
+    .string()
+    .max(500)
+    .optional()
+    .or(z.literal('')),
+});
+
+export type PetData = z.infer<typeof petSchema>;
+
+// ============================================
+// PROFILE UPDATE SCHEMA
+// ============================================
+export const profileUpdateSchema = z.object({
+  fullName: z
+    .string()
+    .min(2, 'errors.required')
+    .max(100),
+  phone: z
+    .string()
+    .min(1, 'errors.required')
+    .regex(phoneRegex, 'errors.invalidPhone'),
+  language_pref: z.enum(['en', 'ru', 'ka']).optional(),
+  telegram_username: z
+    .string()
+    .max(50)
+    .optional()
+    .or(z.literal('')),
+});
+
+export type ProfileUpdateData = z.infer<typeof profileUpdateSchema>;

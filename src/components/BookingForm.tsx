@@ -1,0 +1,827 @@
+// ============================================
+// BookingForm.tsx
+// TbiliDog — Smart Booking Form with user/guest modes
+// ============================================
+
+'use client';
+
+import { useState, useMemo, useEffect } from 'react';
+import { useTranslations, useLocale } from 'next-intl';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { DayPicker, DateRange } from 'react-day-picker';
+import { ru, enUS, ka } from 'date-fns/locale';
+import { format, differenceInDays, addMonths } from 'date-fns';
+import {
+  Home,
+  Sun,
+  Scissors,
+  Banknote,
+  CreditCard,
+  Dog,
+  User,
+  Phone,
+  MessageSquare,
+  Calendar,
+  Loader2,
+  CheckCircle2,
+  PawPrint,
+  AlertCircle,
+  ChevronDown,
+  Plus,
+} from 'lucide-react';
+import {
+  PRICING,
+  type ServiceType,
+  type PaymentMethod,
+  calculateTotalPrice,
+  formatPrice,
+} from '@/config/pricing';
+import { bookingFormSchema, type BookingFormData } from '@/lib/validations';
+import type { Locale } from '@/i18n/config';
+import { Link } from '@/i18n/routing';
+
+// ============================================
+// TYPES
+// ============================================
+
+type FormStatus = 'idle' | 'loading' | 'success' | 'error';
+
+interface UserProfile {
+  id: string;
+  full_name: string;
+  phone: string;
+}
+
+interface UserPet {
+  id: string;
+  name: string;
+  breed: string | null;
+  age: number | null;
+}
+
+// Date-fns locales map
+const dateLocales: Record<Locale, typeof enUS> = {
+  en: enUS,
+  ru: ru,
+  ka: ka,
+};
+
+// Service icons
+const ServiceIcons: Record<ServiceType, React.ReactNode> = {
+  hotel: <Home className="w-5 h-5" />,
+  daycare: <Sun className="w-5 h-5" />,
+  grooming: <Scissors className="w-5 h-5" />,
+};
+
+// ============================================
+// COMPONENT
+// ============================================
+
+export default function BookingForm() {
+  const t = useTranslations();
+  const locale = useLocale() as Locale;
+  const dateLocale = dateLocales[locale] || enUS;
+
+  // User state (logged in or guest)
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [userPets, setUserPets] = useState<UserPet[]>([]);
+  const [selectedPetId, setSelectedPetId] = useState<string>('');
+  const [isLoadingUser, setIsLoadingUser] = useState(true);
+
+  // Date range state
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
+  const [unavailableDates, setUnavailableDates] = useState<Date[]>([]);
+
+  // Form status
+  const [status, setStatus] = useState<FormStatus>('idle');
+  const [serverError, setServerError] = useState('');
+
+  // React Hook Form with Zod
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    formState: { errors },
+    reset,
+  } = useForm<BookingFormData>({
+    resolver: zodResolver(bookingFormSchema),
+    defaultValues: {
+      fullName: '',
+      phone: '',
+      petName: '',
+      petBreed: '',
+      serviceType: 'hotel',
+      paymentMethod: 'cash',
+      notes: '',
+      startDate: '',
+      endDate: '',
+      totalPrice: 0,
+    },
+  });
+
+  const serviceType = watch('serviceType');
+  const paymentMethod = watch('paymentMethod');
+
+  // ============================================
+  // FETCH USER DATA (if logged in)
+  // ============================================
+
+  useEffect(() => {
+    const fetchUserData = async () => {
+      try {
+        // Try to fetch profile - if fails, user is not logged in
+        const profileRes = await fetch('/api/profile');
+
+        if (profileRes.ok) {
+          const { profile } = await profileRes.json();
+          if (profile) {
+            setIsLoggedIn(true);
+            setUserProfile(profile);
+
+            // Pre-fill form with user data
+            setValue('fullName', profile.full_name);
+            setValue('phone', profile.phone);
+
+            // Fetch pets
+            const petsRes = await fetch('/api/pets');
+            if (petsRes.ok) {
+              const { pets } = await petsRes.json();
+              setUserPets(pets || []);
+
+              // Auto-select first pet if available
+              if (pets && pets.length > 0) {
+                setSelectedPetId(pets[0].id);
+                setValue('petName', pets[0].name);
+                setValue('petBreed', pets[0].breed || '');
+                setValue('petAge', pets[0].age?.toString() || '');
+              }
+            }
+          }
+        }
+      } catch (error) {
+        // User is not logged in, continue as guest
+        console.log('Guest mode');
+      } finally {
+        setIsLoadingUser(false);
+      }
+    };
+
+    fetchUserData();
+  }, [setValue]);
+
+  // ============================================
+  // FETCH UNAVAILABLE DATES
+  // ============================================
+
+  useEffect(() => {
+    const fetchUnavailableDates = async () => {
+      try {
+        const fromDate = new Date();
+        const toDate = addMonths(fromDate, 3);
+
+        const response = await fetch(
+          `/api/availability?from=${format(fromDate, 'yyyy-MM-dd')}&to=${format(toDate, 'yyyy-MM-dd')}`
+        );
+
+        if (response.ok) {
+          const data = await response.json();
+          setUnavailableDates(
+            data.unavailableDates.map((d: string) => new Date(d))
+          );
+        }
+      } catch (error) {
+        console.error('Failed to fetch availability:', error);
+      }
+    };
+
+    fetchUnavailableDates();
+  }, []);
+
+  // ============================================
+  // PET SELECTION HANDLER
+  // ============================================
+
+  const handlePetSelect = (petId: string) => {
+    setSelectedPetId(petId);
+
+    if (petId === 'new') {
+      // User wants to add new pet info manually
+      setValue('petName', '');
+      setValue('petBreed', '');
+      setValue('petAge', '');
+    } else {
+      const pet = userPets.find(p => p.id === petId);
+      if (pet) {
+        setValue('petName', pet.name);
+        setValue('petBreed', pet.breed || '');
+        setValue('petAge', pet.age?.toString() || '');
+      }
+    }
+  };
+
+  // ============================================
+  // PRICE CALCULATION
+  // ============================================
+
+  const priceCalculation = useMemo(() => {
+    if (!dateRange?.from || !dateRange?.to) {
+      return null;
+    }
+
+    const days = differenceInDays(dateRange.to, dateRange.from) + 1;
+    return {
+      days,
+      ...calculateTotalPrice(serviceType, days, 1),
+    };
+  }, [dateRange, serviceType]);
+
+  // Update form values when date range changes
+  useEffect(() => {
+    if (dateRange?.from && dateRange?.to) {
+      setValue('startDate', format(dateRange.from, 'yyyy-MM-dd'));
+      setValue('endDate', format(dateRange.to, 'yyyy-MM-dd'));
+      setValue('totalPrice', priceCalculation?.total || 0);
+    }
+  }, [dateRange, priceCalculation, setValue]);
+
+  // ============================================
+  // FORM HANDLERS
+  // ============================================
+
+  const handleServiceChange = (service: ServiceType) => {
+    setValue('serviceType', service);
+  };
+
+  const handlePaymentChange = (payment: PaymentMethod) => {
+    setValue('paymentMethod', payment);
+  };
+
+  const onSubmit = async (data: BookingFormData) => {
+    if (!dateRange?.from || !dateRange?.to) {
+      setServerError(t('errors.selectDates'));
+      setStatus('error');
+      return;
+    }
+
+    setStatus('loading');
+    setServerError('');
+
+    try {
+      const response = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...data,
+          startDate: format(dateRange.from, 'yyyy-MM-dd'),
+          endDate: format(dateRange.to, 'yyyy-MM-dd'),
+          totalPrice: priceCalculation?.total || 0,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || t('errors.somethingWrong'));
+      }
+
+      setStatus('success');
+    } catch (error) {
+      console.error('Submit error:', error);
+      setServerError(
+        error instanceof Error ? error.message : t('errors.somethingWrong')
+      );
+      setStatus('error');
+    }
+  };
+
+  const handleReset = () => {
+    setStatus('idle');
+    setDateRange(undefined);
+    setServerError('');
+    reset();
+
+    // Re-fill user data if logged in
+    if (userProfile) {
+      setValue('fullName', userProfile.full_name);
+      setValue('phone', userProfile.phone);
+    }
+    if (userPets.length > 0) {
+      setSelectedPetId(userPets[0].id);
+      setValue('petName', userPets[0].name);
+      setValue('petBreed', userPets[0].breed || '');
+      setValue('petAge', userPets[0].age?.toString() || '');
+    }
+  };
+
+  // ============================================
+  // LOADING STATE
+  // ============================================
+
+  if (isLoadingUser) {
+    return (
+      <div className="flex items-center justify-center p-12">
+        <Loader2 className="w-8 h-8 text-primary-500 animate-spin" />
+      </div>
+    );
+  }
+
+  // ============================================
+  // SUCCESS STATE
+  // ============================================
+
+  if (status === 'success') {
+    return (
+      <div className="bg-white rounded-3xl shadow-xl p-8 md:p-12 text-center animate-fade-in">
+        <div className="w-20 h-20 bg-sage-100 rounded-full flex items-center justify-center mx-auto mb-6">
+          <CheckCircle2 className="w-10 h-10 text-sage-500" />
+        </div>
+        <h3 className="text-2xl font-bold text-gray-900 mb-3">
+          {t('success.title')}
+        </h3>
+        <p className="text-gray-600 mb-6 max-w-md mx-auto">
+          {t('success.message')}
+        </p>
+        <div className="bg-orange-50 rounded-2xl p-4 mb-6">
+          <p className="text-sm text-orange-800">
+            <strong>{t('success.dates')}:</strong>{' '}
+            {dateRange?.from && format(dateRange.from, 'd MMMM', { locale: dateLocale })} —{' '}
+            {dateRange?.to && format(dateRange.to, 'd MMMM yyyy', { locale: dateLocale })}
+          </p>
+          <p className="text-sm text-orange-800 mt-1">
+            <strong>{t('success.pet')}:</strong> {watch('petName')}
+          </p>
+          <p className="text-lg font-bold text-orange-600 mt-2">
+            {formatPrice(priceCalculation?.total || 0)}
+          </p>
+        </div>
+        <button
+          onClick={handleReset}
+          className="text-primary-500 hover:text-primary-600 font-medium transition-colors"
+        >
+          ← {t('success.newBooking')}
+        </button>
+      </div>
+    );
+  }
+
+  // ============================================
+  // MAIN FORM
+  // ============================================
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="w-full">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
+        {/* ============================================ */}
+        {/* LEFT COLUMN: CALENDAR */}
+        {/* ============================================ */}
+        <div className="bg-white rounded-3xl shadow-xl p-6 md:p-8">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
+              <Calendar className="w-5 h-5 text-orange-500" />
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900">{t('booking.selectDates')}</h3>
+              <p className="text-sm text-gray-500">{t('booking.checkIn')} — {t('booking.checkOut')}</p>
+            </div>
+          </div>
+
+          {/* Calendar */}
+          <div className="flex justify-center">
+            <DayPicker
+              mode="range"
+              selected={dateRange}
+              onSelect={setDateRange}
+              locale={dateLocale}
+              disabled={[
+                { before: new Date() },
+                ...unavailableDates.map((date) => date),
+              ]}
+              numberOfMonths={1}
+              showOutsideDays
+              classNames={{
+                root: 'w-full',
+                months: 'flex flex-col',
+                month: 'space-y-4',
+                caption: 'flex justify-center pt-1 relative items-center',
+                caption_label: 'text-sm font-semibold text-gray-900',
+                nav: 'space-x-1 flex items-center',
+                nav_button:
+                  'h-8 w-8 bg-transparent p-0 opacity-50 hover:opacity-100 inline-flex items-center justify-center rounded-lg hover:bg-orange-50 transition-colors',
+                nav_button_previous: 'absolute left-1',
+                nav_button_next: 'absolute right-1',
+                table: 'w-full border-collapse space-y-1',
+                head_row: 'flex',
+                head_cell:
+                  'text-gray-500 rounded-md w-10 font-medium text-[0.8rem] flex-1 text-center',
+                row: 'flex w-full mt-2',
+                cell: 'flex-1 text-center text-sm relative p-0 focus-within:relative focus-within:z-20',
+                day: 'h-10 w-10 mx-auto p-0 font-normal rounded-xl hover:bg-orange-50 transition-colors inline-flex items-center justify-center text-gray-900',
+                day_selected:
+                  'bg-primary-500 text-white hover:bg-primary-600 focus:bg-primary-600',
+                day_today: 'bg-gray-100 font-semibold',
+                day_outside: 'text-gray-300 opacity-50',
+                day_disabled: 'text-gray-300 opacity-50 cursor-not-allowed line-through',
+                day_range_middle:
+                  'bg-orange-100 text-orange-900 rounded-none',
+                day_range_start: 'bg-primary-500 text-white rounded-l-xl rounded-r-none',
+                day_range_end: 'bg-primary-500 text-white rounded-r-xl rounded-l-none',
+                day_hidden: 'invisible',
+              }}
+            />
+          </div>
+
+          {/* Selected dates display */}
+          {dateRange?.from && (
+            <div className="mt-6 p-4 bg-orange-50 rounded-2xl">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-gray-600">
+                  {dateRange.to
+                    ? `${format(dateRange.from, 'd MMM', { locale: dateLocale })} — ${format(dateRange.to, 'd MMM', { locale: dateLocale })}`
+                    : format(dateRange.from, 'd MMMM yyyy', { locale: dateLocale })}
+                </span>
+                {priceCalculation && (
+                  <span className="font-bold text-orange-600">
+                    {t('booking.days', { count: priceCalculation.days })}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Date error */}
+          {errors.startDate && (
+            <div className="mt-4 p-3 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4" />
+              {t('errors.selectDates')}
+            </div>
+          )}
+        </div>
+
+        {/* ============================================ */}
+        {/* RIGHT COLUMN: FORM FIELDS */}
+        {/* ============================================ */}
+        <div className="bg-white rounded-3xl shadow-xl p-6 md:p-8 space-y-6">
+          {/* Service Selection */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-3">
+              {t('booking.selectService')}
+            </label>
+            <div className="grid grid-cols-3 gap-3">
+              {(Object.keys(PRICING.services) as ServiceType[]).map((key) => {
+                const service = PRICING.services[key];
+                const isSelected = serviceType === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => handleServiceChange(key)}
+                    className={`p-4 rounded-2xl border-2 transition-all duration-200 ${
+                      isSelected
+                        ? 'border-primary-500 bg-orange-50 shadow-md'
+                        : 'border-gray-100 bg-gray-50 hover:border-orange-200 hover:bg-orange-50/50'
+                    }`}
+                  >
+                    <div
+                      className={`mx-auto mb-2 ${
+                        isSelected ? 'text-primary-500' : 'text-gray-400'
+                      }`}
+                    >
+                      {ServiceIcons[key]}
+                    </div>
+                    <p
+                      className={`text-xs font-medium ${
+                        isSelected ? 'text-orange-700' : 'text-gray-600'
+                      }`}
+                    >
+                      {t(`services.${key}.name`)}
+                    </p>
+                    <p
+                      className={`text-xs mt-1 ${
+                        isSelected ? 'text-primary-500' : 'text-gray-400'
+                      }`}
+                    >
+                      {service.pricePerDay} ₾/{locale === 'en' ? 'day' : locale === 'ru' ? 'день' : 'დღე'}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ============================================ */}
+          {/* PET SELECTION (for logged-in users with pets) */}
+          {/* ============================================ */}
+          {isLoggedIn && userPets.length > 0 ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-gray-700">
+                  <PawPrint className="w-4 h-4" />
+                  <span className="text-sm font-medium">{t('booking.aboutPet')}</span>
+                </div>
+                <Link
+                  href="/dashboard"
+                  className="text-xs text-primary-500 hover:text-primary-600 flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  {t('dashboard.addPet')}
+                </Link>
+              </div>
+
+              {/* Pet Selector Dropdown */}
+              <div className="relative">
+                <select
+                  value={selectedPetId}
+                  onChange={(e) => handlePetSelect(e.target.value)}
+                  className="w-full px-4 py-3 pr-10 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm appearance-none bg-white cursor-pointer"
+                >
+                  {userPets.map((pet) => (
+                    <option key={pet.id} value={pet.id}>
+                      {pet.name} {pet.breed ? `(${pet.breed})` : ''} {pet.age ? `— ${pet.age} ${t('dashboard.years')}` : ''}
+                    </option>
+                  ))}
+                  <option value="new">+ {t('dashboard.addPet')}</option>
+                </select>
+                <ChevronDown className="w-4 h-4 text-gray-400 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+
+              {/* Show manual pet fields only if "new" is selected */}
+              {selectedPetId === 'new' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                  <div>
+                    <input
+                      {...register('petName')}
+                      type="text"
+                      placeholder={`${t('booking.petName')} *`}
+                      className={`w-full px-4 py-3 rounded-xl border ${
+                        errors.petName ? 'border-red-300 bg-red-50' : 'border-gray-200'
+                      } focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm`}
+                    />
+                  </div>
+                  <div>
+                    <input
+                      {...register('petBreed')}
+                      type="text"
+                      placeholder={t('booking.breed')}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm"
+                    />
+                  </div>
+                  <div>
+                    <input
+                      {...register('petAge')}
+                      type="number"
+                      placeholder={t('booking.age')}
+                      min="0"
+                      max="25"
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Hidden inputs for pet data */}
+              <input type="hidden" {...register('petName')} />
+              <input type="hidden" {...register('petBreed')} />
+              <input type="hidden" {...register('petAge')} />
+            </div>
+          ) : (
+            /* ============================================ */
+            /* GUEST MODE: Full Pet Form */
+            /* ============================================ */
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-gray-700">
+                <PawPrint className="w-4 h-4" />
+                <span className="text-sm font-medium">{t('booking.aboutPet')}</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <input
+                    {...register('petName')}
+                    type="text"
+                    placeholder={`${t('booking.petName')} *`}
+                    className={`w-full px-4 py-3 rounded-xl border ${
+                      errors.petName ? 'border-red-300 bg-red-50' : 'border-gray-200'
+                    } focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm`}
+                  />
+                  {errors.petName && (
+                    <p className="text-xs text-red-500 mt-1">{t('errors.required')}</p>
+                  )}
+                </div>
+                <div>
+                  <input
+                    {...register('petBreed')}
+                    type="text"
+                    placeholder={t('booking.breed')}
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm"
+                  />
+                </div>
+                <div>
+                  <input
+                    {...register('petAge')}
+                    type="number"
+                    placeholder={t('booking.age')}
+                    min="0"
+                    max="25"
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================ */}
+          {/* CONTACT DETAILS */}
+          {/* ============================================ */}
+          {isLoggedIn && userProfile ? (
+            /* Logged-in user: Show read-only profile info */
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-gray-700">
+                  <User className="w-4 h-4" />
+                  <span className="text-sm font-medium">{t('booking.yourDetails')}</span>
+                </div>
+                <Link
+                  href="/dashboard"
+                  className="text-xs text-primary-500 hover:text-primary-600"
+                >
+                  {t('dashboard.editProfile')}
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="px-4 py-3 rounded-xl bg-gray-50 border border-gray-100">
+                  <p className="text-xs text-gray-500 mb-1">{t('booking.yourName')}</p>
+                  <p className="text-sm font-medium text-gray-900">{userProfile.full_name}</p>
+                </div>
+                <div className="px-4 py-3 rounded-xl bg-gray-50 border border-gray-100">
+                  <p className="text-xs text-gray-500 mb-1">{t('booking.phone')}</p>
+                  <p className="text-sm font-medium text-gray-900">{userProfile.phone}</p>
+                </div>
+              </div>
+
+              {/* Hidden inputs for form data */}
+              <input type="hidden" {...register('fullName')} />
+              <input type="hidden" {...register('phone')} />
+            </div>
+          ) : (
+            /* Guest mode: Show editable contact fields */
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-gray-700">
+                <User className="w-4 h-4" />
+                <span className="text-sm font-medium">{t('booking.yourDetails')}</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <input
+                    {...register('fullName')}
+                    type="text"
+                    placeholder={`${t('booking.yourName')} *`}
+                    className={`w-full px-4 py-3 rounded-xl border ${
+                      errors.fullName ? 'border-red-300 bg-red-50' : 'border-gray-200'
+                    } focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm`}
+                  />
+                  {errors.fullName && (
+                    <p className="text-xs text-red-500 mt-1">{t('errors.required')}</p>
+                  )}
+                </div>
+                <div>
+                  <input
+                    {...register('phone')}
+                    type="tel"
+                    placeholder={`${t('booking.phone')} *`}
+                    className={`w-full px-4 py-3 rounded-xl border ${
+                      errors.phone ? 'border-red-300 bg-red-50' : 'border-gray-200'
+                    } focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm`}
+                  />
+                  {errors.phone && (
+                    <p className="text-xs text-red-500 mt-1">
+                      {errors.phone.message === 'errors.invalidPhone'
+                        ? t('errors.invalidPhone')
+                        : t('errors.required')}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Payment Method */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-3">
+              {t('booking.paymentMethod')}
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              {(Object.keys(PRICING.paymentMethods) as PaymentMethod[]).map(
+                (method) => {
+                  const isSelected = paymentMethod === method;
+                  const Icon = method === 'cash' ? Banknote : CreditCard;
+                  return (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => handlePaymentChange(method)}
+                      className={`flex items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-200 ${
+                        isSelected
+                          ? 'border-primary-500 bg-orange-50'
+                          : 'border-gray-100 bg-gray-50 hover:border-orange-200'
+                      }`}
+                    >
+                      <Icon
+                        className={`w-5 h-5 ${
+                          isSelected ? 'text-primary-500' : 'text-gray-400'
+                        }`}
+                      />
+                      <span
+                        className={`text-sm font-medium ${
+                          isSelected ? 'text-orange-700' : 'text-gray-600'
+                        }`}
+                      >
+                        {t(`payment.${method}`)}
+                      </span>
+                    </button>
+                  );
+                }
+              )}
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div>
+            <div className="flex items-center gap-2 text-gray-700 mb-3">
+              <MessageSquare className="w-4 h-4" />
+              <span className="text-sm font-medium">{t('booking.comment')}</span>
+            </div>
+            <textarea
+              {...register('notes')}
+              placeholder={t('booking.commentPlaceholder')}
+              rows={3}
+              className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all text-sm resize-none"
+            />
+          </div>
+
+          {/* Total and Submit */}
+          <div className="pt-4 border-t border-gray-100">
+            {/* Price Calculation */}
+            {priceCalculation && (
+              <div className="mb-4 p-4 bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl">
+                <div className="flex justify-between items-center mb-2">
+                  <span className="text-sm text-gray-600">
+                    {t(`services.${serviceType}.name`)} × {priceCalculation.days} {locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'}
+                  </span>
+                  <span className="text-sm text-gray-600">
+                    {formatPrice(priceCalculation.basePrice)}
+                  </span>
+                </div>
+                {priceCalculation.discount > 0 && (
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="text-sm text-sage-600">{t('booking.discount')}</span>
+                    <span className="text-sm text-sage-600">
+                      -{formatPrice(priceCalculation.discount)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center pt-2 border-t border-orange-200">
+                  <span className="font-bold text-gray-900">{t('booking.total')}</span>
+                  <span className="text-2xl font-bold text-primary-500">
+                    {formatPrice(priceCalculation.total)}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Server Error */}
+            {status === 'error' && serverError && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                {serverError}
+              </div>
+            )}
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={status === 'loading' || !dateRange?.from || !dateRange?.to}
+              className="w-full py-4 px-6 bg-gradient-to-r from-primary-500 to-orange-400 hover:from-primary-600 hover:to-orange-500 disabled:from-gray-300 disabled:to-gray-400 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 hover:shadow-xl hover:shadow-orange-300 disabled:shadow-none transition-all duration-300 flex items-center justify-center gap-2"
+            >
+              {status === 'loading' ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  {t('booking.sending')}
+                </>
+              ) : (
+                <>
+                  <Dog className="w-5 h-5" />
+                  {t('booking.bookNow')}
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+}

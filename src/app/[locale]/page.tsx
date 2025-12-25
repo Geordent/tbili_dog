@@ -1,0 +1,270 @@
+// ============================================
+// [locale]/page.tsx
+// TbiliDog — Main Page
+// ============================================
+
+import { useTranslations } from 'next-intl';
+import { setRequestLocale } from 'next-intl/server';
+import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock } from 'lucide-react';
+import BookingForm from '@/components/BookingForm';
+import LanguageSwitcher from '@/components/LanguageSwitcher';
+import { Link } from '@/i18n/routing';
+
+interface PageProps {
+  params: Promise<{ locale: string }>;
+}
+
+export default async function HomePage({ params }: PageProps) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+
+  return <HomePageContent />;
+}
+
+function HomePageContent() {
+  const t = useTranslations();
+
+  return (
+    <div className="min-h-screen bg-pattern">
+      {/* ============================================ */}
+      {/* HEADER */}
+      {/* ============================================ */}
+      <header className="sticky top-0 z-50 glass border-b border-orange-100">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
+            {/* Logo */}
+            <Link href="/" className="flex items-center gap-2 group">
+              <div className="w-10 h-10 bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl flex items-center justify-center shadow-lg shadow-orange-200 group-hover:shadow-orange-300 transition-shadow">
+                <span className="text-white text-xl">🐕</span>
+              </div>
+              <div>
+                <h1 className="font-bold text-gray-900 text-lg leading-tight">
+                  {t('common.brandName')}
+                </h1>
+                <p className="text-xs text-gray-500 flex items-center gap-1">
+                  <MapPin className="w-3 h-3" />
+                  {t('common.location')}
+                </p>
+              </div>
+            </Link>
+
+            {/* Right side: Language + Auth + Contact */}
+            <div className="flex items-center gap-3">
+              <LanguageSwitcher />
+
+              <Link
+                href="/dashboard"
+                className="hidden sm:flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 hover:text-primary-600 transition-colors"
+              >
+                {t('nav.dashboard')}
+              </Link>
+
+              <a
+                href="tel:+995555123456"
+                className="flex items-center gap-2 px-4 py-2 bg-orange-50 hover:bg-orange-100 rounded-xl transition-colors"
+              >
+                <Phone className="w-4 h-4 text-orange-500" />
+                <span className="text-sm font-medium text-orange-700 hidden sm:inline">
+                  +995 555 123 456
+                </span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* ============================================ */}
+      {/* HERO SECTION */}
+      {/* ============================================ */}
+      <section className="relative overflow-hidden">
+        {/* Background decoration */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -top-40 -right-40 w-96 h-96 bg-gradient-to-br from-orange-200/40 to-amber-200/40 rounded-full blur-3xl" />
+          <div className="absolute -bottom-20 -left-20 w-72 h-72 bg-gradient-to-tr from-sage-100/50 to-orange-100/50 rounded-full blur-3xl" />
+        </div>
+
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8 md:pt-20 md:pb-12">
+          <div className="text-center max-w-3xl mx-auto mb-12">
+            {/* Badge */}
+            <div className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md mb-6">
+              <span className="flex h-2 w-2 relative">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sage-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-sage-500"></span>
+              </span>
+              <span className="text-sm text-gray-600">
+                {t('hero.badge')}
+              </span>
+            </div>
+
+            {/* Headline */}
+            <h2 className="text-4xl sm:text-5xl md:text-6xl font-bold text-gradient mb-6 leading-tight">
+              {t('hero.title')}{' '}
+              {t('hero.titleHighlight')}
+            </h2>
+
+            {/* Subheadline */}
+            <p className="text-lg sm:text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
+              {t('hero.subtitle')}
+            </p>
+
+            {/* Trust badges */}
+            <div className="flex flex-wrap items-center justify-center gap-6 text-sm text-gray-500">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-orange-400" />
+                <span>{t('hero.trustBadges.safety')}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Heart className="w-5 h-5 text-orange-400" />
+                <span>{t('hero.trustBadges.care')}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Star className="w-5 h-5 text-orange-400" />
+                <span>{t('hero.trustBadges.experience')}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Clock className="w-5 h-5 text-orange-400" />
+                <span>{t('hero.trustBadges.flexible')}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ============================================ */}
+      {/* BOOKING SECTION */}
+      {/* ============================================ */}
+      <section className="relative pb-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Section header */}
+          <div className="text-center mb-8">
+            <h3 className="text-2xl font-bold text-gray-900 mb-2">
+              {t('booking.title')}
+            </h3>
+            <p className="text-gray-500">
+              {t('booking.subtitle')}
+            </p>
+          </div>
+
+          {/* Booking Form */}
+          <BookingForm />
+        </div>
+      </section>
+
+      {/* ============================================ */}
+      {/* FEATURES SECTION */}
+      {/* ============================================ */}
+      <section className="py-16 bg-white/50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-12">
+            <h3 className="text-2xl font-bold text-gray-900 mb-2">
+              {t('features.title')}
+            </h3>
+            <p className="text-gray-500">
+              {t('features.subtitle')}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {/* Feature 1 */}
+            <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-3xl p-8 text-center hover:shadow-lg transition-shadow duration-300">
+              <div className="w-16 h-16 bg-white rounded-2xl shadow-lg flex items-center justify-center mx-auto mb-4">
+                <span className="text-3xl">🏡</span>
+              </div>
+              <h4 className="font-bold text-gray-900 mb-2">{t('features.homeComfort.title')}</h4>
+              <p className="text-sm text-gray-600">
+                {t('features.homeComfort.description')}
+              </p>
+            </div>
+
+            {/* Feature 2 */}
+            <div className="bg-gradient-to-br from-sage-50 to-sage-100 rounded-3xl p-8 text-center hover:shadow-lg transition-shadow duration-300">
+              <div className="w-16 h-16 bg-white rounded-2xl shadow-lg flex items-center justify-center mx-auto mb-4">
+                <span className="text-3xl">🌳</span>
+              </div>
+              <h4 className="font-bold text-gray-900 mb-2">{t('features.natureWalks.title')}</h4>
+              <p className="text-sm text-gray-600">
+                {t('features.natureWalks.description')}
+              </p>
+            </div>
+
+            {/* Feature 3 */}
+            <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-3xl p-8 text-center hover:shadow-lg transition-shadow duration-300">
+              <div className="w-16 h-16 bg-white rounded-2xl shadow-lg flex items-center justify-center mx-auto mb-4">
+                <span className="text-3xl">📱</span>
+              </div>
+              <h4 className="font-bold text-gray-900 mb-2">{t('features.dailyPhotos.title')}</h4>
+              <p className="text-sm text-gray-600">
+                {t('features.dailyPhotos.description')}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ============================================ */}
+      {/* FOOTER */}
+      {/* ============================================ */}
+      <footer className="bg-gray-900 text-white py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
+            {/* Brand */}
+            <div>
+              <div className="flex items-center gap-2 mb-4">
+                <div className="w-10 h-10 bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl flex items-center justify-center">
+                  <span className="text-xl">🐕</span>
+                </div>
+                <span className="font-bold text-xl">{t('common.brandName')}</span>
+              </div>
+              <p className="text-gray-400 text-sm">
+                {t('footer.description')}
+              </p>
+            </div>
+
+            {/* Contact */}
+            <div>
+              <h5 className="font-semibold mb-4">{t('footer.contacts')}</h5>
+              <ul className="space-y-2 text-sm text-gray-400">
+                <li className="flex items-center gap-2">
+                  <Phone className="w-4 h-4" />
+                  <a href="tel:+995555123456" className="hover:text-orange-400 transition-colors">
+                    +995 555 123 456
+                  </a>
+                </li>
+                <li className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4" />
+                  <span>{t('common.location')}, Georgia</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Instagram className="w-4 h-4" />
+                  <a href="https://instagram.com/tbilidog" className="hover:text-orange-400 transition-colors">
+                    @tbilidog
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Hours */}
+            <div>
+              <h5 className="font-semibold mb-4">{t('footer.hours')}</h5>
+              <ul className="space-y-2 text-sm text-gray-400">
+                <li>{t('footer.checkInHours')}</li>
+                <li>{t('footer.checkOutHours')}</li>
+                <li className="text-sage-400">{t('footer.supervision')}</li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Bottom */}
+          <div className="pt-8 border-t border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p className="text-sm text-gray-500">
+              © 2025 {t('common.brandName')}. {t('footer.rights')}.
+            </p>
+            <p className="text-sm text-gray-500 flex items-center gap-1">
+              {t('footer.madeWith')} <Heart className="w-4 h-4 text-red-500 fill-red-500" /> {t('footer.inTbilisi')}
+            </p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
