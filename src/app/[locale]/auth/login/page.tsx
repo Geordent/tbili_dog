@@ -76,10 +76,13 @@ export default function LoginPage() {
       const searchParams = new URLSearchParams(window.location.search);
       const returnTo = searchParams.get('returnTo') || '/dashboard';
 
+      // Use NEXT_PUBLIC_SITE_URL if available, otherwise use window.location.origin
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(returnTo)}`,
+          redirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(returnTo)}`,
           queryParams: {
             access_type: 'offline',
             prompt: 'consent',

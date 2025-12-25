@@ -71,10 +71,13 @@ export default function RegisterPage() {
     try {
       const supabase = createSupabaseBrowser();
 
+      // Use NEXT_PUBLIC_SITE_URL if available, otherwise use window.location.origin
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+          redirectTo: `${siteUrl}/auth/callback?next=/dashboard`,
           queryParams: {
             access_type: 'offline',
             prompt: 'consent',

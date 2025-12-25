@@ -16,16 +16,20 @@ function getAdminClient() {
 }
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams, origin: requestOrigin } = new URL(request.url);
   const code = searchParams.get('code');
   const next = searchParams.get('next') ?? '/dashboard';
   const errorParam = searchParams.get('error');
   const errorDescription = searchParams.get('error_description');
 
+  // Use NEXT_PUBLIC_SITE_URL if available, otherwise fall back to request origin
+  // This ensures redirects work correctly in production even if Supabase sends to wrong URL
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || requestOrigin;
+
   // Handle OAuth errors
   if (errorParam) {
     console.error('OAuth error:', errorParam, errorDescription);
-    return NextResponse.redirect(`${origin}/auth/login?error=${encodeURIComponent(errorDescription || errorParam)}`);
+    return NextResponse.redirect(`${siteUrl}/auth/login?error=${encodeURIComponent(errorDescription || errorParam)}`);
   }
 
   if (code) {
@@ -115,7 +119,7 @@ export async function GET(request: NextRequest) {
       }
 
       // Redirect to the intended destination
-      const redirectUrl = next.startsWith('/') ? `${origin}${next}` : `${origin}/${next}`;
+      const redirectUrl = next.startsWith('/') ? `${siteUrl}${next}` : `${siteUrl}/${next}`;
       return NextResponse.redirect(redirectUrl);
     } else {
       console.error('Code exchange error:', error);
@@ -123,5 +127,5 @@ export async function GET(request: NextRequest) {
   }
 
   // Return to home if error
-  return NextResponse.redirect(`${origin}/`);
+  return NextResponse.redirect(`${siteUrl}/`);
 }
