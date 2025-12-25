@@ -143,6 +143,8 @@
     "confirmDeletePet": "დარწმუნებული ხართ, რომ გსურთ ამ ცუგის წაშლა?",
     "breedNotSpecified": "ჯიში მითითებული არ არის",
     "years": "წელი",
+    "petPhoto": "ცუგის ფოტო",
+    "uploadPhoto": "ფოტოს ატვირთვა",
     "bookingStatus": {
       "pending": "მოლოდინში",
       "confirmed": "დადასტურებული",

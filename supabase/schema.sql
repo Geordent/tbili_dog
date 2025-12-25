@@ -33,12 +33,31 @@ CREATE TABLE IF NOT EXISTS pets (
     name VARCHAR(255) NOT NULL,
     breed VARCHAR(255),
     age INTEGER CHECK (age >= 0 AND age <= 30),
+    photo_url TEXT,
     notes TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_pets_owner ON pets(owner_id);
+
+-- ============================================
+-- STORAGE BUCKET FOR PET PHOTOS
+-- Run this in Supabase Dashboard -> Storage
+-- ============================================
+-- INSERT INTO storage.buckets (id, name, public) VALUES ('pet-photos', 'pet-photos', true);
+--
+-- CREATE POLICY "Users can upload pet photos"
+--   ON storage.objects FOR INSERT
+--   WITH CHECK (bucket_id = 'pet-photos' AND auth.role() = 'authenticated');
+--
+-- CREATE POLICY "Anyone can view pet photos"
+--   ON storage.objects FOR SELECT
+--   USING (bucket_id = 'pet-photos');
+--
+-- CREATE POLICY "Users can delete own pet photos"
+--   ON storage.objects FOR DELETE
+--   USING (bucket_id = 'pet-photos' AND auth.uid()::text = (storage.foldername(name))[1]);
 
 -- ============================================
 -- BOOKINGS TABLE

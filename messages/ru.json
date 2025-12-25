@@ -143,6 +143,8 @@
     "confirmDeletePet": "Вы уверены, что хотите удалить этого питомца?",
     "breedNotSpecified": "Порода не указана",
     "years": "лет",
+    "petPhoto": "Фото питомца",
+    "uploadPhoto": "Загрузить фото",
     "bookingStatus": {
       "pending": "Ожидает подтверждения",
       "confirmed": "Подтверждено",

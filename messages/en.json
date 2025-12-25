@@ -143,6 +143,8 @@
     "confirmDeletePet": "Are you sure you want to delete this pet?",
     "breedNotSpecified": "Breed not specified",
     "years": "years",
+    "petPhoto": "Pet photo",
+    "uploadPhoto": "Upload photo",
     "bookingStatus": {
       "pending": "Pending",
       "confirmed": "Confirmed",

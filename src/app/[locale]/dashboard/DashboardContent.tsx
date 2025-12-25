@@ -26,7 +26,10 @@ import {
   Trash2,
   Save,
   Loader2,
+  Camera,
+  ImageIcon,
 } from 'lucide-react';
+import Image from 'next/image';
 import type { User as AuthUser } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/types';
 
@@ -118,6 +121,10 @@ export default function DashboardContent({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Photo states
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
+
   const handleLogout = async () => {
     const supabase = createSupabaseBrowser();
     await supabase.auth.signOut();
@@ -203,6 +210,36 @@ export default function DashboardContent({
       setPets(pets.filter((p) => p.id !== petId));
     } catch (err) {
       alert(t('common.error'));
+    }
+  };
+
+  // Photo upload handler
+  const handlePhotoUpload = async (petId: string, file: File) => {
+    setUploadingPhoto(true);
+    try {
+      const formData = new FormData();
+      formData.append('photo', file);
+
+      const res = await fetch(`/api/pets/${petId}/photo`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || 'Failed to upload photo');
+      }
+
+      const { pet: updatedPet } = await res.json();
+      setPets(pets.map((p) => (p.id === petId ? updatedPet : p)));
+
+      if (editingPet?.id === petId) {
+        setEditingPet(updatedPet);
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : t('common.error'));
+    } finally {
+      setUploadingPhoto(false);
     }
   };
 
@@ -441,9 +478,24 @@ export default function DashboardContent({
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-4">
-                          <div className="w-14 h-14 bg-orange-100 rounded-xl flex items-center justify-center">
-                            <span className="text-2xl">🐕</span>
-                          </div>
+                          {pet.photo_url ? (
+                            <button
+                              onClick={() => setLightboxPhoto(pet.photo_url)}
+                              className="w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 hover:opacity-90 transition-opacity cursor-pointer"
+                            >
+                              <Image
+                                src={pet.photo_url}
+                                alt={pet.name}
+                                width={56}
+                                height={56}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                          ) : (
+                            <div className="w-14 h-14 bg-orange-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                              <span className="text-2xl">🐕</span>
+                            </div>
+                          )}
                           <div>
                             <h3 className="font-semibold text-gray-900">{pet.name}</h3>
                             <p className="text-sm text-gray-500">
@@ -578,6 +630,65 @@ export default function DashboardContent({
             />
           </div>
 
+          {/* Photo upload (only for existing pets) */}
+          {editingPet && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                {t('dashboard.petPhoto')}
+              </label>
+              <div className="flex items-center gap-4">
+                {editingPet.photo_url ? (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxPhoto(editingPet.photo_url)}
+                    className="w-20 h-20 rounded-xl overflow-hidden hover:opacity-90 transition-opacity"
+                  >
+                    <Image
+                      src={editingPet.photo_url}
+                      alt={editingPet.name}
+                      width={80}
+                      height={80}
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ) : (
+                  <div className="w-20 h-20 bg-gray-100 rounded-xl flex items-center justify-center">
+                    <ImageIcon className="w-8 h-8 text-gray-300" />
+                  </div>
+                )}
+                <label className="flex-1">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file && editingPet) {
+                        handlePhotoUpload(editingPet.id, file);
+                      }
+                      e.target.value = '';
+                    }}
+                    disabled={uploadingPhoto}
+                  />
+                  <span className="flex items-center justify-center gap-2 px-4 py-2 border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 transition-colors cursor-pointer">
+                    {uploadingPhoto ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        {t('common.loading')}
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="w-4 h-4" />
+                        {t('dashboard.uploadPhoto')}
+                      </>
+                    )}
+                  </span>
+                </label>
+              </div>
+              <p className="text-xs text-gray-400 mt-1">JPEG, PNG, WebP. Max 5MB</p>
+            </div>
+          )}
+
           <div className="flex gap-3 pt-4">
             <button
               onClick={() => setShowPetModal(false)}
@@ -660,6 +771,33 @@ export default function DashboardContent({
           </div>
         </div>
       </Modal>
+
+      {/* Photo Lightbox */}
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <button
+            onClick={() => setLightboxPhoto(null)}
+            className="absolute top-4 right-4 p-2 text-white hover:bg-white/20 rounded-full transition-colors"
+          >
+            <X className="w-8 h-8" />
+          </button>
+          <div
+            className="relative max-w-3xl max-h-[80vh] rounded-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Image
+              src={lightboxPhoto}
+              alt="Pet photo"
+              width={800}
+              height={800}
+              className="max-w-full max-h-[80vh] object-contain"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
