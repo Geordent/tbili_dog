@@ -38,7 +38,7 @@ import type { Database } from '@/lib/supabase/types';
 type Profile = Database['public']['Tables']['profiles']['Row'];
 type Pet = Database['public']['Tables']['pets']['Row'];
 type Booking = Database['public']['Tables']['bookings']['Row'] & {
-  pet?: { name: string; breed: string | null };
+  pet?: { name: string; breed: string | null; photo_url: string | null };
 };
 
 interface DashboardContentProps {
@@ -488,9 +488,21 @@ export default function DashboardContent({
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-start gap-4">
-                          <div className="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center">
-                            <Dog className="w-6 h-6 text-primary-500" />
-                          </div>
+                          {booking.pet?.photo_url ? (
+                            <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0">
+                              <Image
+                                src={booking.pet.photo_url}
+                                alt={booking.pet.name || 'Pet'}
+                                width={48}
+                                height={48}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                              <span className="text-xl">🐕</span>
+                            </div>
+                          )}
                           <div>
                             <h3 className="font-semibold text-gray-900">
                               {booking.pet?.name || 'Pet'}

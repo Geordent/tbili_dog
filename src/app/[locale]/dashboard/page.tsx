@@ -91,7 +91,7 @@ export default async function DashboardPage({ params }: PageProps) {
         .from('bookings')
         .select(`
           *,
-          pet:pets(name, breed)
+          pet:pets(name, breed, photo_url)
         `)
         .eq('user_id', profileId)
         .order('created_at', { ascending: false })
@@ -102,7 +102,7 @@ export default async function DashboardPage({ params }: PageProps) {
       user={user}
       profile={typedProfile}
       pets={(pets || []) as import('@/lib/supabase/types').Database['public']['Tables']['pets']['Row'][]}
-      bookings={(bookings || []) as (import('@/lib/supabase/types').Database['public']['Tables']['bookings']['Row'] & { pet?: { name: string; breed: string | null } })[]}
+      bookings={(bookings || []) as (import('@/lib/supabase/types').Database['public']['Tables']['bookings']['Row'] & { pet?: { name: string; breed: string | null; photo_url: string | null } })[]}
     />
   );
 }
