@@ -23,7 +23,7 @@ function getAdminClient() {
 
 const updateProfileSchema = z.object({
   fullName: z.string().min(2).max(100),
-  phone: z.string().min(9).max(20),
+  phone: z.string().min(5).max(20), // More flexible phone validation
 });
 
 // GET current user's profile

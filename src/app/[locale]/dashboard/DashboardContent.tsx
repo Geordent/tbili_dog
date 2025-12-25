@@ -414,13 +414,13 @@ export default function DashboardContent({
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-2 mb-8 overflow-x-auto pb-2">
+        <div className="flex gap-1 mb-8 overflow-x-auto pb-2 border-b border-gray-200">
           <button
             onClick={() => setActiveTab('bookings')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-all ${
+            className={`flex items-center gap-2 px-5 py-3 rounded-t-xl font-semibold transition-all border-b-2 ${
               activeTab === 'bookings'
-                ? 'bg-primary-500 text-white shadow-lg shadow-orange-200'
-                : 'bg-white text-gray-600 hover:bg-orange-50'
+                ? 'bg-white text-orange-600 border-orange-500 -mb-[2px] shadow-sm'
+                : 'bg-gray-50 text-gray-500 border-transparent hover:bg-white hover:text-gray-700'
             }`}
           >
             <Calendar className="w-4 h-4" />
@@ -428,10 +428,10 @@ export default function DashboardContent({
           </button>
           <button
             onClick={() => setActiveTab('pets')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-all ${
+            className={`flex items-center gap-2 px-5 py-3 rounded-t-xl font-semibold transition-all border-b-2 ${
               activeTab === 'pets'
-                ? 'bg-primary-500 text-white shadow-lg shadow-orange-200'
-                : 'bg-white text-gray-600 hover:bg-orange-50'
+                ? 'bg-white text-orange-600 border-orange-500 -mb-[2px] shadow-sm'
+                : 'bg-gray-50 text-gray-500 border-transparent hover:bg-white hover:text-gray-700'
             }`}
           >
             <PawPrint className="w-4 h-4" />
@@ -439,10 +439,10 @@ export default function DashboardContent({
           </button>
           <button
             onClick={() => setActiveTab('profile')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-all ${
+            className={`flex items-center gap-2 px-5 py-3 rounded-t-xl font-semibold transition-all border-b-2 ${
               activeTab === 'profile'
-                ? 'bg-primary-500 text-white shadow-lg shadow-orange-200'
-                : 'bg-white text-gray-600 hover:bg-orange-50'
+                ? 'bg-white text-orange-600 border-orange-500 -mb-[2px] shadow-sm'
+                : 'bg-gray-50 text-gray-500 border-transparent hover:bg-white hover:text-gray-700'
             }`}
           >
             <User className="w-4 h-4" />
