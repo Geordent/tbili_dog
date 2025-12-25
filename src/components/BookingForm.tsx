@@ -389,7 +389,7 @@ export default function BookingForm() {
           </div>
 
           {/* Calendar */}
-          <div className="flex justify-center">
+          <div className="flex justify-center calendar-wrapper">
             <DayPicker
               mode="range"
               selected={dateRange}
@@ -401,27 +401,33 @@ export default function BookingForm() {
               ]}
               numberOfMonths={1}
               showOutsideDays
+              modifiers={{
+                weekend: (date) => date.getDay() === 0 || date.getDay() === 6,
+              }}
+              modifiersClassNames={{
+                weekend: 'rdp-day--weekend',
+              }}
               classNames={{
-                root: 'w-full',
+                root: 'w-full max-w-[320px]',
                 months: 'flex flex-col',
                 month: 'space-y-4',
-                caption: 'flex justify-center pt-1 relative items-center',
-                caption_label: 'text-sm font-semibold text-gray-900',
+                caption: 'flex justify-center pt-1 relative items-center mb-2',
+                caption_label: 'text-base font-bold text-gray-900',
                 nav: 'space-x-1 flex items-center',
                 nav_button:
                   'h-8 w-8 bg-transparent p-0 opacity-50 hover:opacity-100 inline-flex items-center justify-center rounded-lg hover:bg-orange-50 transition-colors',
                 nav_button_previous: 'absolute left-1',
                 nav_button_next: 'absolute right-1',
-                table: 'w-full border-collapse space-y-1',
-                head_row: 'flex',
+                table: 'w-full border-collapse',
+                head_row: 'grid grid-cols-7 mb-1',
                 head_cell:
-                  'text-gray-500 rounded-md w-10 font-medium text-[0.8rem] flex-1 text-center',
-                row: 'flex w-full mt-2',
-                cell: 'flex-1 text-center text-sm relative p-0 focus-within:relative focus-within:z-20',
-                day: 'h-10 w-10 mx-auto p-0 font-normal rounded-xl hover:bg-orange-50 transition-colors inline-flex items-center justify-center text-gray-900',
+                  'text-gray-500 font-semibold text-xs text-center py-2',
+                row: 'grid grid-cols-7',
+                cell: 'text-center text-sm relative p-0.5',
+                day: 'h-10 w-10 mx-auto p-0 font-medium rounded-xl hover:bg-orange-50 transition-colors inline-flex items-center justify-center text-gray-900',
                 day_selected:
                   'bg-primary-500 text-white hover:bg-primary-600 focus:bg-primary-600',
-                day_today: 'bg-gray-100 font-semibold',
+                day_today: 'bg-gray-100 font-bold',
                 day_outside: 'text-gray-300 opacity-50',
                 day_disabled: 'text-gray-300 opacity-50 cursor-not-allowed line-through',
                 day_range_middle:

@@ -70,12 +70,10 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: var(--bg-primary);
   background-image: url('/images/tbilisi-sketch.jpg');
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
-  opacity: 0.15;
   z-index: -1;
   /* Fix for iOS Safari */
   -webkit-transform: translateZ(0);
@@ -86,7 +84,6 @@ body {
 @media (max-width: 768px) {
   .bg-pattern::before {
     background-attachment: scroll;
-    background-size: cover;
     min-height: 100vh;
     min-height: -webkit-fill-available;
   }
@@ -210,6 +207,72 @@ html[lang="ka"] .text-6xl {
   opacity: 0.4;
   cursor: not-allowed;
   text-decoration: line-through;
+}
+
+/* Weekend days styling (Saturday & Sunday) */
+.rdp-day--weekend:not([class*="selected"]):not([class*="disabled"]):not([class*="outside"]) {
+  color: var(--color-primary) !important;
+  font-weight: 600;
+}
+
+/* Weekend header cells (Sat/Sun labels) - works for different locales */
+/* First weekday (Sunday in en, Monday in ru) and last column get orange if they are weekend */
+.calendar-wrapper .rdp-weekday:nth-child(6),
+.calendar-wrapper .rdp-weekday:nth-child(7) {
+  color: var(--color-primary) !important;
+  font-weight: 700;
+}
+
+/* For locales where week starts on Sunday */
+html[lang="en"] .calendar-wrapper .rdp-weekday:nth-child(1),
+html[lang="en"] .calendar-wrapper .rdp-weekday:nth-child(7) {
+  color: var(--color-primary) !important;
+  font-weight: 700;
+}
+
+/* Fix calendar grid alignment on mobile */
+.calendar-wrapper .rdp {
+  width: 100%;
+  max-width: 320px;
+}
+
+.calendar-wrapper .rdp table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.calendar-wrapper .rdp-weekdays,
+.calendar-wrapper .rdp-week {
+  display: grid !important;
+  grid-template-columns: repeat(7, 1fr) !important;
+  width: 100%;
+}
+
+.calendar-wrapper .rdp-weekday,
+.calendar-wrapper .rdp-day {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.calendar-wrapper .rdp-day button {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto;
+}
+
+@media (max-width: 400px) {
+  .calendar-wrapper .rdp-day button {
+    width: 36px;
+    height: 36px;
+    font-size: 0.875rem;
+  }
+
+  .calendar-wrapper .rdp-weekday {
+    font-size: 0.7rem;
+  }
 }
 
 /* ============================================
