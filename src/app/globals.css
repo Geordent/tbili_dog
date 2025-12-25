@@ -210,9 +210,15 @@ html[lang="ka"] .text-6xl {
 }
 
 /* Weekend days styling (Saturday & Sunday) */
-.rdp-day--weekend:not([class*="selected"]):not([class*="disabled"]):not([class*="outside"]) {
+.rdp-day--weekend:not([class*="selected"]):not([class*="disabled"]) {
   color: var(--color-primary) !important;
   font-weight: 600;
+}
+
+/* Outside weekend days (from prev/next month) - lighter orange */
+.rdp-day--weekend[class*="outside"]:not([class*="selected"]):not([class*="disabled"]) {
+  color: var(--color-primary) !important;
+  opacity: 0.5;
 }
 
 /* Weekend header cells (Sat/Sun labels) - works for different locales */

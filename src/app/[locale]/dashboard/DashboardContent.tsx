@@ -636,13 +636,20 @@ export default function DashboardContent({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-xl">
-                  <Phone className="w-5 h-5 text-gray-400" />
-                  <div>
+                <div className={`flex items-center gap-4 p-4 rounded-xl ${profile?.phone ? 'bg-gray-50' : 'bg-orange-50 border border-orange-100'}`}>
+                  <Phone className={`w-5 h-5 ${profile?.phone ? 'text-gray-400' : 'text-orange-400'}`} />
+                  <div className="flex-1">
                     <p className="text-sm text-gray-500">{t('booking.phone')}</p>
-                    <p className="font-medium text-gray-900">
-                      {profile?.phone || '—'}
-                    </p>
+                    {profile?.phone ? (
+                      <p className="font-medium text-gray-900">{profile.phone}</p>
+                    ) : (
+                      <button
+                        onClick={openProfileModal}
+                        className="text-sm text-orange-600 hover:text-orange-700 font-medium"
+                      >
+                        {t('dashboard.addPhone')} →
+                      </button>
+                    )}
                   </div>
                 </div>
 

@@ -144,6 +144,7 @@
     "confirmDeletePet": "Вы уверены, что хотите удалить этого питомца?",
     "breedNotSpecified": "Порода не указана",
     "years": "лет",
+    "addPhone": "Добавить телефон",
     "petPhoto": "Фото питомца",
     "uploadPhoto": "Загрузить фото",
     "bookingStatus": {

@@ -44,12 +44,24 @@ export default async function DashboardPage({ params }: PageProps) {
   // If no profile exists, create one using admin client (bypasses RLS)
   if (!profile) {
     const supabaseAdmin = getAdminClient();
+
+    // Extract name from different OAuth providers or email signup
+    const metadata = user.user_metadata || {};
+    const fullName =
+      metadata.full_name ||
+      metadata.name ||
+      (metadata.given_name && metadata.family_name
+        ? `${metadata.given_name} ${metadata.family_name}`
+        : null) ||
+      user.email?.split('@')[0] ||
+      'User';
+
     const { error: createError } = await supabaseAdmin
       .from('profiles')
       .insert({
         auth_user_id: user.id,
-        full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
-        phone: user.phone || '',
+        full_name: fullName,
+        phone: metadata.phone || '',
       });
 
     if (createError) {

@@ -144,6 +144,7 @@
     "confirmDeletePet": "Are you sure you want to delete this pet?",
     "breedNotSpecified": "Breed not specified",
     "years": "years",
+    "addPhone": "Add phone number",
     "petPhoto": "Pet photo",
     "uploadPhoto": "Upload photo",
     "bookingStatus": {
