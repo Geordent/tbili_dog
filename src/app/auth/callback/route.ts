@@ -10,6 +10,14 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
   const next = searchParams.get('next') ?? '/dashboard';
+  const errorParam = searchParams.get('error');
+  const errorDescription = searchParams.get('error_description');
+
+  // Handle OAuth errors
+  if (errorParam) {
+    console.error('OAuth error:', errorParam, errorDescription);
+    return NextResponse.redirect(`${origin}/auth/login?error=${encodeURIComponent(errorDescription || errorParam)}`);
+  }
 
   if (code) {
     const cookieStore = await cookies();
@@ -42,34 +50,50 @@ export async function GET(request: NextRequest) {
       const { data: { user } } = await supabase.auth.getUser();
 
       if (user) {
+        // Extract name from different OAuth providers
+        // Google provides: full_name, name, given_name, family_name
+        // Email/Password provides: full_name from registration
+        const metadata = user.user_metadata || {};
+        const fullName =
+          metadata.full_name ||
+          metadata.name ||
+          (metadata.given_name && metadata.family_name
+            ? `${metadata.given_name} ${metadata.family_name}`
+            : null) ||
+          user.email?.split('@')[0] ||
+          'User';
+
         // Check if profile exists for this auth user
         const { data: existingProfile } = await supabase
           .from('profiles')
-          .select('id')
+          .select('id, full_name, phone')
           .eq('auth_user_id', user.id)
           .single();
 
         if (existingProfile) {
-          // Update existing profile with metadata from registration
-          const { error: updateError } = await supabase
-            .from('profiles')
-            .update({
-              full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
-              phone: user.user_metadata?.phone || '',
-            })
-            .eq('auth_user_id', user.id);
+          // Only update if current values are empty or default
+          const shouldUpdateName = !existingProfile.full_name || existingProfile.full_name === 'User';
 
-          if (updateError) {
-            console.error('Profile update error:', updateError);
+          if (shouldUpdateName) {
+            const { error: updateError } = await supabase
+              .from('profiles')
+              .update({
+                full_name: fullName,
+              })
+              .eq('auth_user_id', user.id);
+
+            if (updateError) {
+              console.error('Profile update error:', updateError);
+            }
           }
         } else {
-          // Create new profile
+          // Create new profile for OAuth user
           const { error: insertError } = await supabase
             .from('profiles')
             .insert({
               auth_user_id: user.id,
-              full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
-              phone: user.user_metadata?.phone || '',
+              full_name: fullName,
+              phone: metadata.phone || '',
             });
 
           if (insertError) {
@@ -78,7 +102,11 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      return NextResponse.redirect(`${origin}${next}`);
+      // Redirect to the intended destination
+      const redirectUrl = next.startsWith('/') ? `${origin}${next}` : `${origin}/${next}`;
+      return NextResponse.redirect(redirectUrl);
+    } else {
+      console.error('Code exchange error:', error);
     }
   }
 
