@@ -8,6 +8,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock } from 'lucide-react';
 import BookingForm from '@/components/BookingForm';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
+import MobileMenu from '@/components/MobileMenu';
 import { Link } from '@/i18n/routing';
 
 interface PageProps {
@@ -49,25 +50,29 @@ function HomePageContent() {
             </Link>
 
             {/* Right side: Language + Auth + Contact */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
               <LanguageSwitcher />
 
+              {/* Desktop Navigation */}
               <Link
                 href="/dashboard"
-                className="hidden sm:flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 hover:text-primary-600 transition-colors"
+                className="hidden md:flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 hover:text-orange-600 transition-colors"
               >
                 {t('nav.dashboard')}
               </Link>
 
               <a
                 href="tel:+995555123456"
-                className="flex items-center gap-2 px-4 py-2 bg-orange-50 hover:bg-orange-100 rounded-xl transition-colors"
+                className="hidden sm:flex items-center gap-2 px-4 py-2 bg-orange-50 hover:bg-orange-100 rounded-xl transition-colors"
               >
                 <Phone className="w-4 h-4 text-orange-500" />
-                <span className="text-sm font-medium text-orange-700 hidden sm:inline">
+                <span className="text-sm font-medium text-orange-700">
                   +995 555 123 456
                 </span>
               </a>
+
+              {/* Mobile Menu */}
+              <MobileMenu variant="landing" />
             </div>
           </div>
         </div>

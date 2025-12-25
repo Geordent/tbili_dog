@@ -45,11 +45,6 @@
 html {
   scroll-behavior: smooth;
   background-color: var(--bg-primary);
-  background-image: url('/images/tbilisi-sketch.jpg');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-attachment: fixed;
 }
 
 body {
@@ -62,10 +57,39 @@ body {
 }
 
 /* ============================================
-   BACKGROUND PATTERN CLASS
+   BACKGROUND PATTERN (Fixed for mobile)
    ============================================ */
 .bg-pattern {
-  /* Background image is now on html element */
+  position: relative;
+}
+
+.bg-pattern::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: var(--bg-primary);
+  background-image: url('/images/tbilisi-sketch.jpg');
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  opacity: 0.15;
+  z-index: -1;
+  /* Fix for iOS Safari */
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+}
+
+/* Mobile: ensure background covers properly */
+@media (max-width: 768px) {
+  .bg-pattern::before {
+    background-attachment: scroll;
+    background-size: cover;
+    min-height: 100vh;
+    min-height: -webkit-fill-available;
+  }
 }
 
 /* ============================================

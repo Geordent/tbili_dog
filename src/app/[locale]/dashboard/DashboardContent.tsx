@@ -28,6 +28,8 @@ import {
   Loader2,
   Camera,
   ImageIcon,
+  Menu,
+  Home,
 } from 'lucide-react';
 import Image from 'next/image';
 import type { User as AuthUser } from '@supabase/supabase-js';
@@ -124,6 +126,9 @@ export default function DashboardContent({
   // Photo states
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
+
+  // Mobile menu state
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     const supabase = createSupabaseBrowser();
@@ -299,8 +304,9 @@ export default function DashboardContent({
               </span>
             </Link>
 
-            <div className="flex items-center gap-4">
-              <span className="text-sm text-gray-500 hidden sm:inline">
+            {/* Desktop Navigation */}
+            <div className="hidden md:flex items-center gap-4">
+              <span className="text-sm text-gray-500">
                 {profile?.full_name || user.email}
               </span>
               <button
@@ -308,12 +314,89 @@ export default function DashboardContent({
                 className="flex items-center gap-2 px-3 py-2 text-gray-600 hover:text-red-500 transition-colors"
               >
                 <LogOut className="w-4 h-4" />
-                <span className="hidden sm:inline">{t('nav.logout')}</span>
+                <span>{t('nav.logout')}</span>
               </button>
             </div>
+
+            {/* Mobile Menu Button */}
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="md:hidden flex items-center justify-center w-10 h-10 rounded-xl bg-orange-50 hover:bg-orange-100 transition-colors"
+              aria-label="Open menu"
+            >
+              <Menu className="w-5 h-5 text-orange-600" />
+            </button>
           </div>
         </div>
       </header>
+
+      {/* Mobile Menu Overlay */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-50 md:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Mobile Menu Slide-out */}
+      <div
+        className={`fixed top-0 right-0 h-full w-72 bg-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out md:hidden ${
+          mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
+        }`}
+      >
+        {/* Menu Header */}
+        <div className="flex items-center justify-between p-4 border-b border-gray-100">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 bg-gradient-to-br from-orange-400 to-amber-500 rounded-lg flex items-center justify-center">
+              <span className="text-white text-sm">🐕</span>
+            </div>
+            <span className="font-bold text-gray-900">{t('common.brandName')}</span>
+          </div>
+          <button
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center justify-center w-8 h-8 rounded-lg hover:bg-gray-100 transition-colors"
+            aria-label="Close menu"
+          >
+            <X className="w-5 h-5 text-gray-500" />
+          </button>
+        </div>
+
+        {/* User Info */}
+        <div className="p-4 border-b border-gray-100 bg-gray-50">
+          <p className="text-sm font-medium text-gray-900 truncate">
+            {profile?.full_name || user.email}
+          </p>
+          <p className="text-xs text-gray-500 truncate">{user.email}</p>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="p-4">
+          <ul className="space-y-2">
+            <li>
+              <Link
+                href="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-3 px-4 py-3 rounded-xl text-gray-700 hover:bg-orange-50 hover:text-orange-600 transition-colors"
+              >
+                <Home className="w-5 h-5" />
+                <span className="font-medium">{t('nav.home')}</span>
+              </Link>
+            </li>
+            <li>
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleLogout();
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-600 hover:bg-red-50 transition-colors"
+              >
+                <LogOut className="w-5 h-5" />
+                <span className="font-medium">{t('nav.logout')}</span>
+              </button>
+            </li>
+          </ul>
+        </nav>
+      </div>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Welcome */}
