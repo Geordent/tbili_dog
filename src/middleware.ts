@@ -58,8 +58,9 @@ export const config = {
   matcher: [
     // Match all pathnames except for:
     // - API routes
+    // - Auth callback (OAuth)
     // - _next (Next.js internals)
     // - Static files with extensions
-    '/((?!api|_next|.*\\..*).*)',
+    '/((?!api|auth/callback|_next|.*\\..*).*)',
   ],
 };
