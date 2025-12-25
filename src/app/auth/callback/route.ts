@@ -4,7 +4,16 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+
+// Admin client to bypass RLS for profile creation
+function getAdminClient() {
+  return createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
@@ -63,8 +72,11 @@ export async function GET(request: NextRequest) {
           user.email?.split('@')[0] ||
           'User';
 
+        // Use admin client to bypass RLS for profile operations
+        const supabaseAdmin = getAdminClient();
+
         // Check if profile exists for this auth user
-        const { data: existingProfile } = await supabase
+        const { data: existingProfile } = await supabaseAdmin
           .from('profiles')
           .select('id, full_name, phone')
           .eq('auth_user_id', user.id)
@@ -75,7 +87,7 @@ export async function GET(request: NextRequest) {
           const shouldUpdateName = !existingProfile.full_name || existingProfile.full_name === 'User';
 
           if (shouldUpdateName) {
-            const { error: updateError } = await supabase
+            const { error: updateError } = await supabaseAdmin
               .from('profiles')
               .update({
                 full_name: fullName,
@@ -88,7 +100,7 @@ export async function GET(request: NextRequest) {
           }
         } else {
           // Create new profile for OAuth user
-          const { error: insertError } = await supabase
+          const { error: insertError } = await supabaseAdmin
             .from('profiles')
             .insert({
               auth_user_id: user.id,
