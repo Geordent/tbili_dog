@@ -5,7 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { Bot, webhookCallback, GrammyError, HttpError, InputFile } from 'grammy';
+import { Bot, GrammyError, HttpError, InputFile } from 'grammy';
 import type { Message, Update } from 'grammy/types';
 import ExcelJS from 'exceljs';
 import { LRUCache } from 'lru-cache';
@@ -1560,8 +1560,6 @@ bot.catch((err) => {
 // WEBHOOK HANDLER
 // ============================================
 
-const handleUpdate = webhookCallback(bot, 'std/http');
-
 export async function POST(request: NextRequest) {
   try {
     // ========================================
@@ -1576,7 +1574,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Read body once and reuse for both rate limiting and grammy
+    // Read body once - used for logging, rate limiting, and grammy
     const body = await request.json();
 
     // ========================================
@@ -1601,14 +1599,11 @@ export async function POST(request: NextRequest) {
 
     console.log(`[WEBHOOK] Update ${body.update_id}: ${updateType}`);
 
-    // Create new request with the same body for grammy
-    const newRequest = new Request(request.url, {
-      method: request.method,
-      headers: request.headers,
-      body: JSON.stringify(body),
-    });
+    // Process update directly with grammy (instead of webhookCallback)
+    // This avoids body consumption issues
+    await bot.handleUpdate(body);
 
-    return await handleUpdate(newRequest);
+    return NextResponse.json({ ok: true });
   } catch (error) {
     console.error('[WEBHOOK] Error:', error);
     // Always return 200 to prevent Telegram from retrying
