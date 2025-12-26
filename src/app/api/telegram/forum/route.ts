@@ -5,8 +5,17 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { Bot, webhookCallback, GrammyError, HttpError } from 'grammy';
+import { Bot, webhookCallback, GrammyError, HttpError, InputFile } from 'grammy';
 import type { Message, Update } from 'grammy/types';
+import * as XLSX from 'xlsx';
+import {
+  format,
+  startOfMonth,
+  endOfMonth,
+  eachDayOfInterval,
+  parseISO,
+  isWithinInterval,
+} from 'date-fns';
 
 // ============================================
 // CONFIGURATION
@@ -556,6 +565,508 @@ bot.command('phone', async (ctx) => {
       },
     }
   );
+});
+
+// ============================================
+// ADMIN PANEL COMMANDS
+// ============================================
+
+// Admin menu button texts
+const ADMIN_BTN_BOOKINGS = '🎛 Управление бронями';
+const ADMIN_BTN_STATS = '📊 Статистика';
+const ADMIN_BTN_EXPORT = '📉 Скачать Отчет';
+
+// Check if message is from admin group
+function isAdminGroup(chatId: number): boolean {
+  return chatId === ADMIN_GROUP_ID;
+}
+
+// Handle /admin command - show reply keyboard
+bot.command('admin', async (ctx) => {
+  const chatId = ctx.chat.id;
+
+  // Only work in admin group
+  if (!isAdminGroup(chatId)) {
+    console.log(`[ADMIN] /admin command ignored, not admin group: ${chatId}`);
+    return;
+  }
+
+  console.log(`[ADMIN] /admin command in admin group`);
+
+  await ctx.reply(
+    '🛠 *Панель администратора*\n\n' +
+    'Выберите действие из меню ниже:',
+    {
+      parse_mode: 'MarkdownV2',
+      reply_markup: {
+        keyboard: [
+          [{ text: ADMIN_BTN_BOOKINGS }],
+          [{ text: ADMIN_BTN_STATS }, { text: ADMIN_BTN_EXPORT }],
+        ],
+        resize_keyboard: true,
+        is_persistent: true,
+      },
+    }
+  );
+});
+
+// Handle admin text buttons (Reply Keyboard)
+bot.hears(ADMIN_BTN_BOOKINGS, async (ctx) => {
+  const chatId = ctx.chat.id;
+  const threadId = ctx.message?.message_thread_id;
+
+  if (!isAdminGroup(chatId)) return;
+
+  console.log(`[ADMIN] Bookings management requested`);
+
+  const supabase = getSupabaseAdmin();
+
+  try {
+    // Get active (future) bookings
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const { data: bookings, error } = await supabase
+      .from('bookings')
+      .select(`
+        id,
+        start_date,
+        end_date,
+        status,
+        profiles:user_id (full_name),
+        pets:pet_id (name)
+      `)
+      .gte('end_date', today)
+      .in('status', ['pending', 'confirmed'])
+      .order('start_date', { ascending: true })
+      .limit(20);
+
+    if (error) {
+      console.error('[ADMIN] Error fetching bookings:', error);
+      await ctx.reply('❌ Ошибка при загрузке бронирований');
+      return;
+    }
+
+    if (!bookings || bookings.length === 0) {
+      await ctx.reply('📭 Нет активных бронирований', {
+        message_thread_id: threadId,
+      });
+      return;
+    }
+
+    // Create inline keyboard with bookings
+    const buttons = bookings.map((b) => {
+      const profile = b.profiles as unknown as { full_name: string } | null;
+      const pet = b.pets as unknown as { name: string } | null;
+      const date = format(parseISO(b.start_date), 'dd.MM');
+      const name = profile?.full_name?.split(' ')[0] || 'Клиент';
+      const petName = pet?.name || '🐕';
+      const statusIcon = b.status === 'confirmed' ? '✅' : '⏳';
+
+      return [{
+        text: `${statusIcon} ${date} ${name} (${petName})`,
+        callback_data: `adm_book_${b.id}`,
+      }];
+    });
+
+    await ctx.reply('📋 *Активные бронирования:*', {
+      parse_mode: 'MarkdownV2',
+      message_thread_id: threadId,
+      reply_markup: { inline_keyboard: buttons },
+    });
+  } catch (error) {
+    console.error('[ADMIN] Bookings error:', error);
+    await ctx.reply('❌ Ошибка при загрузке');
+  }
+});
+
+// Handle statistics button
+bot.hears(ADMIN_BTN_STATS, async (ctx) => {
+  const chatId = ctx.chat.id;
+  const threadId = ctx.message?.message_thread_id;
+
+  if (!isAdminGroup(chatId)) return;
+
+  console.log(`[ADMIN] Statistics requested`);
+
+  const supabase = getSupabaseAdmin();
+
+  try {
+    const now = new Date();
+    const monthStart = format(startOfMonth(now), 'yyyy-MM-dd');
+    const monthEnd = format(endOfMonth(now), 'yyyy-MM-dd');
+
+    // Get bookings for current month
+    const { data: bookings } = await supabase
+      .from('bookings')
+      .select('id, status, start_date, end_date, total_price')
+      .gte('created_at', monthStart + 'T00:00:00')
+      .lte('created_at', monthEnd + 'T23:59:59');
+
+    // Get new clients this month
+    const { count: newClients } = await supabase
+      .from('profiles')
+      .select('id', { count: 'exact', head: true })
+      .gte('created_at', monthStart + 'T00:00:00')
+      .lte('created_at', monthEnd + 'T23:59:59');
+
+    const totalBookings = bookings?.length || 0;
+    const cancelled = bookings?.filter(b => b.status === 'cancelled' || b.status === 'rejected').length || 0;
+    const confirmed = bookings?.filter(b => b.status === 'confirmed' || b.status === 'completed').length || 0;
+    const revenue = bookings
+      ?.filter(b => b.status === 'confirmed' || b.status === 'completed')
+      .reduce((sum, b) => sum + (b.total_price || 0), 0) || 0;
+    const cancelRate = totalBookings > 0 ? Math.round((cancelled / totalBookings) * 100) : 0;
+
+    // Calculate load factor (days with full capacity)
+    const MAX_CAPACITY = 3;
+    const daysInMonth = eachDayOfInterval({ start: startOfMonth(now), end: now });
+    let fullDays = 0;
+
+    for (const day of daysInMonth) {
+      const dayStr = format(day, 'yyyy-MM-dd');
+      const activeOnDay = bookings?.filter(b => {
+        if (b.status === 'cancelled' || b.status === 'rejected') return false;
+        return b.start_date <= dayStr && b.end_date >= dayStr;
+      }).length || 0;
+
+      if (activeOnDay >= MAX_CAPACITY) fullDays++;
+    }
+
+    const loadFactor = Math.round((fullDays / daysInMonth.length) * 100);
+
+    const monthName = format(now, 'MMMM yyyy');
+
+    const statsMessage =
+      `📊 *Статистика за ${escapeMarkdown(monthName)}*\n\n` +
+      `👥 Новых клиентов: *${newClients || 0}*\n` +
+      `📅 Всего бронирований: *${totalBookings}*\n` +
+      `✅ Подтверждено: *${confirmed}*\n` +
+      `❌ Отменено: *${cancelled}* \\(${cancelRate}%\\)\n` +
+      `💰 Выручка: *${revenue} GEL*\n` +
+      `📈 Загрузка: *${loadFactor}%* \\(${fullDays} полных дней\\)`;
+
+    await ctx.reply(statsMessage, {
+      parse_mode: 'MarkdownV2',
+      message_thread_id: threadId,
+    });
+  } catch (error) {
+    console.error('[ADMIN] Stats error:', error);
+    await ctx.reply('❌ Ошибка при расчете статистики');
+  }
+});
+
+// Handle export button
+bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
+  const chatId = ctx.chat.id;
+  const threadId = ctx.message?.message_thread_id;
+
+  if (!isAdminGroup(chatId)) return;
+
+  console.log(`[ADMIN] Excel export requested`);
+
+  const supabase = getSupabaseAdmin();
+
+  try {
+    // Fetch all data
+    const { data: bookings } = await supabase
+      .from('bookings')
+      .select(`
+        id,
+        created_at,
+        start_date,
+        end_date,
+        status,
+        total_price,
+        service_type,
+        user_id,
+        profiles:user_id (full_name, phone),
+        pets:pet_id (name)
+      `)
+      .order('created_at', { ascending: false });
+
+    if (!bookings || bookings.length === 0) {
+      await ctx.reply('📭 Нет данных для экспорта', { message_thread_id: threadId });
+      return;
+    }
+
+    // ========== Sheet 1: KPI ==========
+    const now = new Date();
+    const monthStart = format(startOfMonth(now), 'yyyy-MM-dd');
+
+    const thisMonthBookings = bookings.filter(b =>
+      b.created_at >= monthStart + 'T00:00:00'
+    );
+
+    const totalRevenue = bookings
+      .filter(b => b.status === 'confirmed' || b.status === 'completed')
+      .reduce((sum, b) => sum + (b.total_price || 0), 0);
+
+    const thisMonthRevenue = thisMonthBookings
+      .filter(b => b.status === 'confirmed' || b.status === 'completed')
+      .reduce((sum, b) => sum + (b.total_price || 0), 0);
+
+    const kpiData = [
+      ['Метрика', 'Значение'],
+      ['Всего бронирований', bookings.length],
+      ['Бронирований за месяц', thisMonthBookings.length],
+      ['Общая выручка (GEL)', totalRevenue],
+      ['Выручка за месяц (GEL)', thisMonthRevenue],
+      ['Подтверждено', bookings.filter(b => b.status === 'confirmed').length],
+      ['Отменено', bookings.filter(b => b.status === 'cancelled' || b.status === 'rejected').length],
+      ['В ожидании', bookings.filter(b => b.status === 'pending').length],
+    ];
+
+    // ========== Sheet 2: Clients Rank ==========
+    const clientStats = new Map<string, {
+      name: string;
+      phone: string;
+      visits: number;
+      cancellations: number;
+      lastVisit: string;
+    }>();
+
+    for (const b of bookings) {
+      const profile = b.profiles as unknown as { full_name: string; phone: string } | null;
+      const id = b.user_id;
+      if (!id) continue;
+
+      const existing = clientStats.get(id);
+      const isCancelled = b.status === 'cancelled' || b.status === 'rejected';
+      const isSuccess = b.status === 'confirmed' || b.status === 'completed';
+
+      if (existing) {
+        if (isCancelled) existing.cancellations++;
+        if (isSuccess) existing.visits++;
+        if (b.end_date > existing.lastVisit) existing.lastVisit = b.end_date;
+      } else {
+        clientStats.set(id, {
+          name: profile?.full_name || 'Unknown',
+          phone: profile?.phone || '',
+          visits: isSuccess ? 1 : 0,
+          cancellations: isCancelled ? 1 : 0,
+          lastVisit: b.end_date,
+        });
+      }
+    }
+
+    const clientsData = [
+      ['Имя', 'Телефон', 'Успешных визитов', 'Отмен', 'Последний визит'],
+      ...Array.from(clientStats.values())
+        .sort((a, b) => b.visits - a.visits)
+        .map(c => [c.name, c.phone, c.visits, c.cancellations, c.lastVisit]),
+    ];
+
+    // ========== Sheet 3: Log ==========
+    const logData = [
+      ['Дата создания', 'Клиент', 'Питомец', 'Даты', 'Услуга', 'Сумма', 'Статус'],
+      ...bookings.map(b => {
+        const profile = b.profiles as unknown as { full_name: string } | null;
+        const pet = b.pets as unknown as { name: string } | null;
+        return [
+          format(parseISO(b.created_at), 'dd.MM.yyyy HH:mm'),
+          profile?.full_name || 'Unknown',
+          pet?.name || '-',
+          `${format(parseISO(b.start_date), 'dd.MM')} - ${format(parseISO(b.end_date), 'dd.MM')}`,
+          b.service_type,
+          b.total_price,
+          b.status,
+        ];
+      }),
+    ];
+
+    // Create workbook
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.aoa_to_sheet(kpiData);
+    const ws2 = XLSX.utils.aoa_to_sheet(clientsData);
+    const ws3 = XLSX.utils.aoa_to_sheet(logData);
+
+    XLSX.utils.book_append_sheet(wb, ws1, 'KPI');
+    XLSX.utils.book_append_sheet(wb, ws2, 'Clients Rank');
+    XLSX.utils.book_append_sheet(wb, ws3, 'Log');
+
+    // Generate buffer
+    const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+    // Send document
+    const fileName = `TbiliDog_Report_${format(now, 'yyyy-MM-dd')}.xlsx`;
+
+    await ctx.replyWithDocument(
+      new InputFile(Buffer.from(buffer), fileName),
+      {
+        caption: `📊 Отчет за ${format(now, 'dd.MM.yyyy')}`,
+        message_thread_id: threadId,
+      }
+    );
+
+    console.log(`[ADMIN] Excel report sent: ${fileName}`);
+  } catch (error) {
+    console.error('[ADMIN] Export error:', error);
+    await ctx.reply('❌ Ошибка при генерации отчета');
+  }
+});
+
+// ============================================
+// ADMIN CALLBACK HANDLERS (Inline Buttons)
+// ============================================
+
+// Handle booking details view
+bot.callbackQuery(/^adm_book_(.+)$/, async (ctx) => {
+  const bookingId = ctx.match[1];
+  const supabase = getSupabaseAdmin();
+
+  console.log(`[ADMIN] Viewing booking: ${bookingId}`);
+
+  try {
+    const { data: booking, error } = await supabase
+      .from('bookings')
+      .select(`
+        id,
+        start_date,
+        end_date,
+        status,
+        total_price,
+        service_type,
+        notes,
+        profiles:user_id (full_name, phone),
+        pets:pet_id (name, breed)
+      `)
+      .eq('id', bookingId)
+      .single();
+
+    if (error || !booking) {
+      await ctx.answerCallbackQuery({ text: '❌ Бронь не найдена', show_alert: true });
+      return;
+    }
+
+    const profile = booking.profiles as unknown as { full_name: string; phone: string } | null;
+    const pet = booking.pets as unknown as { name: string; breed: string } | null;
+
+    const statusText: Record<string, string> = {
+      pending: '⏳ Ожидает',
+      confirmed: '✅ Подтверждено',
+      rejected: '❌ Отклонено',
+      cancelled: '🚫 Отменено',
+      completed: '✔️ Завершено',
+    };
+
+    const details =
+      `📋 *Детали бронирования*\n\n` +
+      `👤 *Клиент:* ${escapeMarkdown(profile?.full_name || 'Unknown')}\n` +
+      `📱 *Телефон:* ${escapeMarkdown(profile?.phone || 'Не указан')}\n` +
+      `🐕 *Питомец:* ${escapeMarkdown(pet?.name || '-')} \\(${escapeMarkdown(pet?.breed || 'порода не указана')}\\)\n` +
+      `📅 *Даты:* ${escapeMarkdown(format(parseISO(booking.start_date), 'dd.MM.yyyy'))} — ${escapeMarkdown(format(parseISO(booking.end_date), 'dd.MM.yyyy'))}\n` +
+      `🛎 *Услуга:* ${escapeMarkdown(booking.service_type)}\n` +
+      `💰 *Сумма:* ${booking.total_price} GEL\n` +
+      `📊 *Статус:* ${statusText[booking.status] || booking.status}\n` +
+      (booking.notes ? `\n💬 *Заметки:* ${escapeMarkdown(booking.notes)}` : '');
+
+    const buttons = [];
+
+    // Show cancel button only for active bookings
+    if (booking.status === 'pending' || booking.status === 'confirmed') {
+      buttons.push([{ text: '❌ Отменить бронь', callback_data: `adm_cancel_${bookingId}` }]);
+    }
+
+    buttons.push([{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]);
+
+    await ctx.editMessageText(details, {
+      parse_mode: 'MarkdownV2',
+      reply_markup: { inline_keyboard: buttons },
+    });
+
+    await ctx.answerCallbackQuery();
+  } catch (error) {
+    console.error('[ADMIN] View booking error:', error);
+    await ctx.answerCallbackQuery({ text: '❌ Ошибка', show_alert: true });
+  }
+});
+
+// Handle cancel booking from admin panel
+bot.callbackQuery(/^adm_cancel_(.+)$/, async (ctx) => {
+  const bookingId = ctx.match[1];
+  const supabase = getSupabaseAdmin();
+
+  console.log(`[ADMIN] Cancelling booking: ${bookingId}`);
+
+  try {
+    const { error } = await supabase
+      .from('bookings')
+      .update({ status: 'cancelled' })
+      .eq('id', bookingId);
+
+    if (error) {
+      await ctx.answerCallbackQuery({ text: '❌ Ошибка при отмене', show_alert: true });
+      return;
+    }
+
+    await ctx.editMessageText(
+      '🚫 *Бронирование отменено*\n\nСтатус обновлен на "cancelled"\\.',
+      {
+        parse_mode: 'MarkdownV2',
+        reply_markup: {
+          inline_keyboard: [[{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]],
+        },
+      }
+    );
+
+    await ctx.answerCallbackQuery({ text: '✅ Бронь отменена' });
+
+    console.log(`[ADMIN] Booking ${bookingId} cancelled`);
+  } catch (error) {
+    console.error('[ADMIN] Cancel booking error:', error);
+    await ctx.answerCallbackQuery({ text: '❌ Ошибка', show_alert: true });
+  }
+});
+
+// Handle back to list
+bot.callbackQuery('adm_back_list', async (ctx) => {
+  const supabase = getSupabaseAdmin();
+
+  try {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const { data: bookings } = await supabase
+      .from('bookings')
+      .select(`
+        id,
+        start_date,
+        status,
+        profiles:user_id (full_name),
+        pets:pet_id (name)
+      `)
+      .gte('end_date', today)
+      .in('status', ['pending', 'confirmed'])
+      .order('start_date', { ascending: true })
+      .limit(20);
+
+    if (!bookings || bookings.length === 0) {
+      await ctx.editMessageText('📭 Нет активных бронирований');
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    const buttons = bookings.map((b) => {
+      const profile = b.profiles as unknown as { full_name: string } | null;
+      const pet = b.pets as unknown as { name: string } | null;
+      const date = format(parseISO(b.start_date), 'dd.MM');
+      const name = profile?.full_name?.split(' ')[0] || 'Клиент';
+      const petName = pet?.name || '🐕';
+      const statusIcon = b.status === 'confirmed' ? '✅' : '⏳';
+
+      return [{
+        text: `${statusIcon} ${date} ${name} (${petName})`,
+        callback_data: `adm_book_${b.id}`,
+      }];
+    });
+
+    await ctx.editMessageText('📋 *Активные бронирования:*', {
+      parse_mode: 'MarkdownV2',
+      reply_markup: { inline_keyboard: buttons },
+    });
+
+    await ctx.answerCallbackQuery();
+  } catch (error) {
+    console.error('[ADMIN] Back to list error:', error);
+    await ctx.answerCallbackQuery({ text: '❌ Ошибка', show_alert: true });
+  }
 });
 
 // Handle contact sharing (phone number)
