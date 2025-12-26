@@ -1576,9 +1576,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Clone request to read body for logging (since body can only be read once)
-    const clonedRequest = request.clone();
-    const body = await clonedRequest.json();
+    // Read body once and reuse for both rate limiting and grammy
+    const body = await request.json();
 
     // ========================================
     // SECURITY: Rate limiting
@@ -1602,7 +1601,14 @@ export async function POST(request: NextRequest) {
 
     console.log(`[WEBHOOK] Update ${body.update_id}: ${updateType}`);
 
-    return await handleUpdate(request);
+    // Create new request with the same body for grammy
+    const newRequest = new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: JSON.stringify(body),
+    });
+
+    return await handleUpdate(newRequest);
   } catch (error) {
     console.error('[WEBHOOK] Error:', error);
     // Always return 200 to prevent Telegram from retrying
