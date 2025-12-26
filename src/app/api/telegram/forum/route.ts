@@ -13,14 +13,18 @@ import type { Message, Update } from 'grammy/types';
 // ============================================
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
-const ADMIN_GROUP_ID = process.env.TELEGRAM_ADMIN_GROUP_ID!;
+const ADMIN_GROUP_ID_RAW = process.env.TELEGRAM_ADMIN_GROUP_ID || '';
+// Parse and normalize the group ID (handle potential spaces, ensure it's a number)
+const ADMIN_GROUP_ID = parseInt(ADMIN_GROUP_ID_RAW.trim(), 10);
 
 // Validate required env vars
 if (!BOT_TOKEN) {
-  console.error('TELEGRAM_BOT_TOKEN is not set');
+  console.error('[FORUM BOT] TELEGRAM_BOT_TOKEN is not set');
 }
-if (!ADMIN_GROUP_ID) {
-  console.error('TELEGRAM_ADMIN_GROUP_ID is not set');
+if (!ADMIN_GROUP_ID_RAW || isNaN(ADMIN_GROUP_ID)) {
+  console.error('[FORUM BOT] TELEGRAM_ADMIN_GROUP_ID is not set or invalid:', ADMIN_GROUP_ID_RAW);
+} else {
+  console.log('[FORUM BOT] Configured for group ID:', ADMIN_GROUP_ID);
 }
 
 // ============================================
@@ -309,20 +313,25 @@ async function forwardToUser(
 ): Promise<void> {
   const threadId = message.message_thread_id;
 
+  console.log(`[FORUM BOT] forwardToUser called, threadId: ${threadId}`);
+
   if (!threadId) {
-    console.log('Message not in a thread, ignoring');
+    console.log('[FORUM BOT] Message not in a thread, ignoring');
     return;
   }
 
   // Find user by thread_id
+  console.log(`[FORUM BOT] Looking up user for thread ${threadId}`);
   const { data: thread, error } = await supabase
     .from('telegram_threads')
     .select('telegram_user_id, first_name')
     .eq('thread_id', threadId)
     .single();
 
+  console.log(`[FORUM BOT] DB lookup result:`, { thread, error });
+
   if (error || !thread) {
-    console.log(`No user found for thread ${threadId}`);
+    console.log(`[FORUM BOT] No user found for thread ${threadId}, error:`, error);
     // React with 🤔 to indicate no user found
     try {
       await bot.api.setMessageReaction(message.chat.id, message.message_id, [
@@ -336,7 +345,9 @@ async function forwardToUser(
 
   try {
     // Copy admin's message to user's DM
+    console.log(`[FORUM BOT] Sending message to user ${thread.telegram_user_id}`);
     await bot.api.copyMessage(thread.telegram_user_id, message.chat.id, message.message_id);
+    console.log(`[FORUM BOT] Message sent successfully to user ${thread.telegram_user_id}`);
 
     // React with 👍 to confirm delivery
     try {
@@ -387,36 +398,67 @@ async function forwardToUser(
 
 const bot = new Bot(BOT_TOKEN);
 
-// Handle private messages (from users)
+// Handle ALL messages
 bot.on('message', async (ctx) => {
   const supabase = getSupabaseAdmin();
   const message = ctx.message;
+  const chatId = ctx.chat.id;
+  const chatType = ctx.chat.type;
+
+  // Log every incoming message for debugging
+  console.log(`[FORUM BOT] Received message:`, {
+    chatId,
+    chatType,
+    expectedGroupId: ADMIN_GROUP_ID,
+    isMatch: chatId === ADMIN_GROUP_ID,
+    messageThreadId: message.message_thread_id,
+    fromBot: message.from?.is_bot,
+    text: message.text?.slice(0, 50),
+  });
 
   try {
     // Private chat = user messaging the bot
-    if (ctx.chat.type === 'private') {
+    if (chatType === 'private') {
+      console.log(`[FORUM BOT] Processing private message from user ${message.from?.id}`);
       await forwardToForum(bot, supabase, message);
       return;
     }
 
-    // Supergroup = admin replying in forum
-    if (ctx.chat.type === 'supergroup' && ctx.chat.id.toString() === ADMIN_GROUP_ID) {
+    // Supergroup = admin replying in forum (compare as numbers)
+    if ((chatType === 'supergroup' || chatType === 'group') && chatId === ADMIN_GROUP_ID) {
+      console.log(`[FORUM BOT] Message in admin group, thread: ${message.message_thread_id}`);
+
       // Ignore bot's own messages
       if (message.from?.is_bot) {
+        console.log(`[FORUM BOT] Ignoring bot message`);
         return;
       }
+
       // Ignore service messages
       if (message.forum_topic_created || message.forum_topic_closed || message.forum_topic_reopened) {
+        console.log(`[FORUM BOT] Ignoring service message`);
         return;
       }
+
+      // Only process messages in topics (with thread_id)
+      if (!message.message_thread_id) {
+        console.log(`[FORUM BOT] Message not in a topic, ignoring`);
+        return;
+      }
+
+      console.log(`[FORUM BOT] Forwarding admin reply from thread ${message.message_thread_id}`);
       await forwardToUser(bot, supabase, message);
       return;
     }
+
+    // Log unhandled cases
+    console.log(`[FORUM BOT] Unhandled message - chatType: ${chatType}, chatId: ${chatId}, expected: ${ADMIN_GROUP_ID}`);
+
   } catch (error) {
-    console.error('Error handling message:', error);
+    console.error('[FORUM BOT] Error handling message:', error);
 
     // Try to notify about the error
-    if (ctx.chat.type === 'private') {
+    if (chatType === 'private') {
       try {
         await ctx.reply('❌ Произошла ошибка при обработке сообщения. Попробуйте позже.');
       } catch {
@@ -469,9 +511,31 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET() {
+  // Debug endpoint to verify configuration
+  const supabase = getSupabaseAdmin();
+
+  // Get thread count from DB
+  let threadCount = 0;
+  try {
+    const { count } = await supabase
+      .from('telegram_threads')
+      .select('*', { count: 'exact', head: true });
+    threadCount = count || 0;
+  } catch {
+    // Ignore
+  }
+
   return NextResponse.json({
     status: 'TbiliDog Forum Bot Webhook is active',
     timestamp: new Date().toISOString(),
-    groupId: ADMIN_GROUP_ID ? 'configured' : 'missing',
+    config: {
+      botToken: BOT_TOKEN ? `${BOT_TOKEN.slice(0, 10)}...` : 'MISSING',
+      adminGroupId: ADMIN_GROUP_ID,
+      adminGroupIdRaw: ADMIN_GROUP_ID_RAW,
+      adminGroupIdValid: !isNaN(ADMIN_GROUP_ID) && ADMIN_GROUP_ID !== 0,
+    },
+    database: {
+      threadsCount: threadCount,
+    },
   });
 }
