@@ -5,7 +5,10 @@
 
 import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
-import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock } from 'lucide-react';
+import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock, Send } from 'lucide-react';
+
+// Telegram bot link
+const TELEGRAM_BOT_LINK = 'https://t.me/TbiliDogBot';
 import BookingForm from '@/components/BookingForm';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import MobileMenu from '@/components/MobileMenu';
@@ -60,6 +63,17 @@ function HomePageContent() {
               >
                 {t('nav.dashboard')}
               </Link>
+
+              {/* Telegram Support Button */}
+              <a
+                href={TELEGRAM_BOT_LINK}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center w-10 h-10 bg-[#229ED9] hover:bg-[#1a8bc7] rounded-xl transition-colors shadow-sm"
+                aria-label="Telegram Support"
+              >
+                <Send className="w-5 h-5 text-white" />
+              </a>
 
               <a
                 href="tel:+995555123456"
@@ -245,6 +259,17 @@ function HomePageContent() {
                     @tbilidog
                   </a>
                 </li>
+                <li className="flex items-center gap-2">
+                  <Send className="w-4 h-4" />
+                  <a
+                    href={TELEGRAM_BOT_LINK}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-[#229ED9] transition-colors"
+                  >
+                    Telegram
+                  </a>
+                </li>
               </ul>
             </div>
 
@@ -270,6 +295,21 @@ function HomePageContent() {
           </div>
         </div>
       </footer>
+
+      {/* ============================================ */}
+      {/* FLOATING TELEGRAM BUTTON (FAB) */}
+      {/* ============================================ */}
+      <a
+        href={TELEGRAM_BOT_LINK}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="fixed bottom-6 right-6 z-50 flex items-center justify-center w-14 h-14 bg-[#229ED9] hover:bg-[#1a8bc7] rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-110 group"
+        aria-label="Contact us on Telegram"
+      >
+        <Send className="w-6 h-6 text-white group-hover:rotate-12 transition-transform" />
+        {/* Pulse animation */}
+        <span className="absolute inset-0 rounded-full bg-[#229ED9] animate-ping opacity-25"></span>
+      </a>
     </div>
   );
 }

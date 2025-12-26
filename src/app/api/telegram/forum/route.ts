@@ -289,6 +289,10 @@ function normalizePhone(phone: string): string {
 
 /**
  * Forward message from user DM to forum topic
+ *
+ * Two modes:
+ * 1. User HAS a thread -> copyMessage to their personal thread
+ * 2. User has NO thread -> forwardMessage to General topic (so admins see who it's from)
  */
 async function forwardToForum(
   bot: Bot,
@@ -300,47 +304,75 @@ async function forwardToForum(
   const lastName = message.from!.last_name;
   const username = message.from!.username;
 
-  // Get or create thread
-  let { threadId } = await getOrCreateThread(
-    bot,
-    supabase,
-    userId,
-    firstName,
-    lastName,
-    username
-  );
+  // Check if user already has a thread
+  const { data: existing } = await supabase
+    .from('telegram_threads')
+    .select('thread_id')
+    .eq('telegram_user_id', userId)
+    .single();
 
-  // Try to copy message to the forum topic
-  const copyMessage = async (targetThreadId: number, retry = false): Promise<void> => {
-    try {
-      await bot.api.copyMessage(ADMIN_GROUP_ID, message.chat.id, message.message_id, {
-        message_thread_id: targetThreadId,
-      });
-    } catch (error) {
-      if (isThreadNotFoundError(error) && !retry) {
-        // Thread was deleted, recreate it
-        console.log(`Thread ${targetThreadId} not found, recreating for user ${userId}`);
-        const newThreadId = await recreateThread(
-          bot,
-          supabase,
-          userId,
-          firstName,
-          lastName,
-          username
-        );
-        // Retry with new thread
-        await copyMessage(newThreadId, true);
-      } else {
-        throw error;
+  // ========================================
+  // SCENARIO A: User HAS a thread -> copyMessage to their topic
+  // ========================================
+  if (existing?.thread_id) {
+    console.log(`[FORUM BOT] User ${userId} has thread ${existing.thread_id}, using copyMessage`);
+
+    const copyToThread = async (targetThreadId: number, retry = false): Promise<void> => {
+      try {
+        await bot.api.copyMessage(ADMIN_GROUP_ID, message.chat.id, message.message_id, {
+          message_thread_id: targetThreadId,
+        });
+      } catch (error) {
+        if (isThreadNotFoundError(error) && !retry) {
+          // Thread was deleted, recreate it
+          console.log(`Thread ${targetThreadId} not found, recreating for user ${userId}`);
+          const newThreadId = await recreateThread(
+            bot,
+            supabase,
+            userId,
+            firstName,
+            lastName,
+            username
+          );
+          // Retry with new thread
+          await copyToThread(newThreadId, true);
+        } else {
+          throw error;
+        }
       }
-    }
-  };
+    };
 
-  await copyMessage(threadId);
+    await copyToThread(existing.thread_id);
+    return;
+  }
+
+  // ========================================
+  // SCENARIO B: User has NO thread -> forwardMessage to General topic
+  // This preserves the "Forwarded from" header so admins know who sent it
+  // ========================================
+  console.log(`[FORUM BOT] User ${userId} has NO thread, forwarding to General topic`);
+
+  try {
+    await bot.api.forwardMessage(
+      ADMIN_GROUP_ID,
+      message.chat.id,
+      message.message_id
+      // No message_thread_id -> goes to General topic
+    );
+
+    console.log(`[FORUM BOT] Message from ${userId} forwarded to General topic`);
+  } catch (error) {
+    console.error(`[FORUM BOT] Error forwarding message to General:`, error);
+    throw error;
+  }
 }
 
 /**
  * Forward reply from forum topic to user DM
+ *
+ * Two modes:
+ * 1. Message in a personal thread -> find user by thread_id in DB
+ * 2. Reply to forwarded message in General -> extract user_id from reply_to_message.forward_from
  */
 async function forwardToUser(
   bot: Bot,
@@ -348,27 +380,83 @@ async function forwardToUser(
   message: Message
 ): Promise<void> {
   const threadId = message.message_thread_id;
+  const replyToMessage = message.reply_to_message;
 
-  console.log(`[FORUM BOT] forwardToUser called, threadId: ${threadId}`);
+  console.log(`[FORUM BOT] forwardToUser called, threadId: ${threadId}, hasReply: ${!!replyToMessage}`);
 
-  if (!threadId) {
-    console.log('[FORUM BOT] Message not in a thread, ignoring');
-    return;
+  let targetUserId: number | null = null;
+  let targetUserName = 'Unknown';
+
+  // ========================================
+  // SCENARIO A: Message in a personal thread -> find user by thread_id
+  // ========================================
+  if (threadId) {
+    console.log(`[FORUM BOT] Looking up user for thread ${threadId}`);
+    const { data: thread, error } = await supabase
+      .from('telegram_threads')
+      .select('telegram_user_id, first_name')
+      .eq('thread_id', threadId)
+      .single();
+
+    console.log(`[FORUM BOT] DB lookup result:`, { thread, error });
+
+    if (thread) {
+      targetUserId = thread.telegram_user_id;
+      targetUserName = thread.first_name;
+    }
   }
 
-  // Find user by thread_id
-  console.log(`[FORUM BOT] Looking up user for thread ${threadId}`);
-  const { data: thread, error } = await supabase
-    .from('telegram_threads')
-    .select('telegram_user_id, first_name')
-    .eq('thread_id', threadId)
-    .single();
+  // ========================================
+  // SCENARIO B: Reply to forwarded message in General topic
+  // Check reply_to_message.forward_origin for user info
+  // MessageOrigin types: user, hidden_user, chat, channel
+  // ========================================
+  if (!targetUserId && replyToMessage) {
+    // Check if this is a reply to a forwarded message
+    const forwardOrigin = replyToMessage.forward_origin;
 
-  console.log(`[FORUM BOT] DB lookup result:`, { thread, error });
+    console.log(`[FORUM BOT] Checking reply_to_message forward_origin:`, forwardOrigin);
 
-  if (error || !thread) {
-    console.log(`[FORUM BOT] No user found for thread ${threadId}, error:`, error);
-    // React with 🤔 to indicate no user found
+    if (forwardOrigin) {
+      if (forwardOrigin.type === 'user') {
+        // User has open privacy settings - we can see their ID
+        targetUserId = forwardOrigin.sender_user.id;
+        targetUserName = forwardOrigin.sender_user.first_name;
+        console.log(`[FORUM BOT] Found user from forward_origin: ${targetUserId} (${targetUserName})`);
+      } else if (forwardOrigin.type === 'hidden_user') {
+        // User has hidden forward - we only have their name, can't reply
+        const hiddenName = forwardOrigin.sender_user_name;
+        console.log(`[FORUM BOT] User has hidden forward, only name available: ${hiddenName}`);
+
+        try {
+          await bot.api.setMessageReaction(message.chat.id, message.message_id, [
+            { type: 'emoji', emoji: '🙈' },
+          ]);
+        } catch {
+          // Ignore
+        }
+
+        await bot.api.sendMessage(
+          message.chat.id,
+          `⚠️ _Пользователь скрыл свои данные при пересылке\\. Ответ невозможен\\._\n\n` +
+          `_Имя: ${escapeMarkdown(hiddenName)}_`,
+          {
+            message_thread_id: threadId,
+            parse_mode: 'MarkdownV2',
+            reply_to_message_id: message.message_id,
+          }
+        );
+        return;
+      }
+      // For 'chat' and 'channel' types, we can't reply to a user
+    }
+  }
+
+  // ========================================
+  // No user found - show error
+  // ========================================
+  if (!targetUserId) {
+    console.log(`[FORUM BOT] No target user found`);
     try {
       await bot.api.setMessageReaction(message.chat.id, message.message_id, [
         { type: 'emoji', emoji: '🤔' },
@@ -379,11 +467,13 @@ async function forwardToUser(
     return;
   }
 
+  // ========================================
+  // Send message to user
+  // ========================================
   try {
-    // Copy admin's message to user's DM
-    console.log(`[FORUM BOT] Sending message to user ${thread.telegram_user_id}`);
-    await bot.api.copyMessage(thread.telegram_user_id, message.chat.id, message.message_id);
-    console.log(`[FORUM BOT] Message sent successfully to user ${thread.telegram_user_id}`);
+    console.log(`[FORUM BOT] Sending message to user ${targetUserId}`);
+    await bot.api.copyMessage(targetUserId, message.chat.id, message.message_id);
+    console.log(`[FORUM BOT] Message sent successfully to user ${targetUserId}`);
 
     // React with 👍 to confirm delivery
     try {
@@ -394,7 +484,7 @@ async function forwardToUser(
       // Ignore reaction errors
     }
   } catch (error) {
-    console.error(`Failed to send message to user ${thread.telegram_user_id}:`, error);
+    console.error(`Failed to send message to user ${targetUserId}:`, error);
 
     // React with 👎 to indicate failure
     try {
@@ -405,7 +495,7 @@ async function forwardToUser(
       // Ignore reaction errors
     }
 
-    // Send error message in the thread
+    // Send error message
     let errorMessage = 'Неизвестная ошибка';
     if (error instanceof GrammyError) {
       if (error.description.includes('bot was blocked')) {
@@ -423,6 +513,7 @@ async function forwardToUser(
       {
         message_thread_id: threadId,
         parse_mode: 'MarkdownV2',
+        reply_to_message_id: message.message_id,
       }
     );
   }
@@ -1363,13 +1454,23 @@ bot.on('message', async (ctx) => {
         return;
       }
 
-      // Only process messages in topics (with thread_id)
-      if (!message.message_thread_id) {
-        console.log(`[FORUM BOT] Message not in a topic, ignoring`);
+      // Process messages in topics OR replies in General topic
+      const isInTopic = !!message.message_thread_id;
+      // Check if this is a reply to a forwarded message (forward_origin exists)
+      const replyMsg = message.reply_to_message;
+      const isReplyToForward = !isInTopic && replyMsg?.forward_origin;
+
+      if (!isInTopic && !isReplyToForward) {
+        console.log(`[FORUM BOT] Message not in a topic and not a reply to forward, ignoring`);
         return;
       }
 
-      console.log(`[FORUM BOT] Forwarding admin reply from thread ${message.message_thread_id}, sender: ${senderId}`);
+      if (isReplyToForward) {
+        console.log(`[FORUM BOT] Reply to forwarded message in General topic, processing...`);
+      } else {
+        console.log(`[FORUM BOT] Forwarding admin reply from thread ${message.message_thread_id}, sender: ${senderId}`);
+      }
+
       await forwardToUser(bot, supabase, message);
       return;
     }
