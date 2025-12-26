@@ -430,6 +430,18 @@ bot.on('message', async (ctx) => {
   try {
     // Private chat = user messaging the bot
     if (chatType === 'private') {
+      // Skip commands - they are handled by dedicated handlers
+      if (message.text?.startsWith('/')) {
+        console.log(`[FORUM BOT] Skipping command in private chat: ${message.text}`);
+        return;
+      }
+
+      // Skip contact messages - handled by message:contact handler
+      if (message.contact) {
+        console.log(`[FORUM BOT] Skipping contact message, handled separately`);
+        return;
+      }
+
       console.log(`[FORUM BOT] Processing private message from user ${message.from?.id}`);
       await forwardToForum(bot, supabase, message);
       return;
