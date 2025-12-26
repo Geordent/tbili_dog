@@ -7,15 +7,44 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { Bot, webhookCallback, GrammyError, HttpError, InputFile } from 'grammy';
 import type { Message, Update } from 'grammy/types';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
+import { LRUCache } from 'lru-cache';
 import {
   format,
   startOfMonth,
   endOfMonth,
   eachDayOfInterval,
   parseISO,
-  isWithinInterval,
 } from 'date-fns';
+
+// ============================================
+// RATE LIMITING
+// Prevents spam attacks (max 20 requests per minute per user)
+// ============================================
+const rateLimitCache = new LRUCache<string, number[]>({
+  max: 10000, // Max 10k users tracked
+  ttl: 60000, // 1 minute TTL
+});
+
+const RATE_LIMIT_MAX = 20; // Max requests per window
+const RATE_LIMIT_WINDOW = 60000; // 1 minute window
+
+function isRateLimited(userId: string): boolean {
+  const now = Date.now();
+  const timestamps = rateLimitCache.get(userId) || [];
+
+  // Filter out old timestamps
+  const recentTimestamps = timestamps.filter(ts => now - ts < RATE_LIMIT_WINDOW);
+
+  if (recentTimestamps.length >= RATE_LIMIT_MAX) {
+    return true;
+  }
+
+  // Add current timestamp
+  recentTimestamps.push(now);
+  rateLimitCache.set(userId, recentTimestamps);
+  return false;
+}
 
 // ============================================
 // CONFIGURATION
@@ -30,17 +59,21 @@ const ADMIN_GROUP_ID = parseInt(ADMIN_GROUP_ID_RAW.trim(), 10);
 // Set this to the thread_id of your control topic, or 0 to use current thread
 const ADMIN_CONTROL_THREAD_ID = parseInt(process.env.TELEGRAM_ADMIN_CONTROL_THREAD_ID || '0', 10);
 
+// Webhook secret token for verification (set when calling setWebhook)
+const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || '';
+
 // Extract bot's own ID from token (format: "123456789:ABC...")
 const BOT_ID = BOT_TOKEN ? parseInt(BOT_TOKEN.split(':')[0], 10) : 0;
 
-// Validate required env vars
+// Validate required env vars (only log on server start, not on every request)
 if (!BOT_TOKEN) {
   console.error('[FORUM BOT] TELEGRAM_BOT_TOKEN is not set');
 }
 if (!ADMIN_GROUP_ID_RAW || isNaN(ADMIN_GROUP_ID)) {
-  console.error('[FORUM BOT] TELEGRAM_ADMIN_GROUP_ID is not set or invalid:', ADMIN_GROUP_ID_RAW);
-} else {
-  console.log('[FORUM BOT] Configured for group ID:', ADMIN_GROUP_ID, 'Bot ID:', BOT_ID, 'Control thread:', ADMIN_CONTROL_THREAD_ID || 'auto');
+  console.error('[FORUM BOT] TELEGRAM_ADMIN_GROUP_ID is not set or invalid');
+}
+if (!WEBHOOK_SECRET) {
+  console.warn('[FORUM BOT] TELEGRAM_WEBHOOK_SECRET is not set - webhook verification disabled!');
 }
 
 /**
@@ -967,15 +1000,31 @@ bot.on('callback_query:data', async (ctx) => {
         }),
       ];
 
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(kpiData), 'KPI');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(clientsData), 'Clients Rank');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(logData), 'Log');
+      // Create Excel workbook using ExcelJS (safer than xlsx)
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = 'TbiliDog Bot';
+      workbook.created = now;
 
-      const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+      // KPI Sheet
+      const kpiSheet = workbook.addWorksheet('KPI');
+      kpiData.forEach(row => kpiSheet.addRow(row));
+      kpiSheet.getColumn(1).width = 25;
+      kpiSheet.getColumn(2).width = 15;
+
+      // Clients Rank Sheet
+      const clientsSheet = workbook.addWorksheet('Clients Rank');
+      clientsData.forEach(row => clientsSheet.addRow(row));
+      clientsSheet.columns.forEach(col => col.width = 18);
+
+      // Log Sheet
+      const logSheet = workbook.addWorksheet('Log');
+      logData.forEach(row => logSheet.addRow(row));
+      logSheet.columns.forEach(col => col.width = 15);
+
+      const buffer = await workbook.xlsx.writeBuffer();
       const fileName = `TbiliDog_Report_${format(now, 'yyyy-MM-dd')}.xlsx`;
 
-      await bot.api.sendDocument(ADMIN_GROUP_ID, new InputFile(Buffer.from(buffer), fileName), {
+      await bot.api.sendDocument(ADMIN_GROUP_ID, new InputFile(Buffer.from(buffer as ArrayBuffer), fileName), {
         caption: `📊 Отчет за ${format(now, 'dd.MM.yyyy')}`,
         message_thread_id: threadId,
       });
@@ -1515,24 +1564,43 @@ const handleUpdate = webhookCallback(bot, 'std/http');
 
 export async function POST(request: NextRequest) {
   try {
+    // ========================================
+    // SECURITY: Verify webhook secret token
+    // This prevents fake updates from attackers
+    // ========================================
+    if (WEBHOOK_SECRET) {
+      const secretHeader = request.headers.get('x-telegram-bot-api-secret-token');
+      if (secretHeader !== WEBHOOK_SECRET) {
+        console.warn('[WEBHOOK] Invalid or missing secret token');
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+    }
+
     // Clone request to read body for logging (since body can only be read once)
     const clonedRequest = request.clone();
     const body = await clonedRequest.json();
 
-    // Log incoming update type
+    // ========================================
+    // SECURITY: Rate limiting
+    // Prevents spam attacks (max 20 requests/min per user)
+    // ========================================
+    const userId = body.message?.from?.id ||
+                   body.callback_query?.from?.id ||
+                   body.edited_message?.from?.id;
+
+    if (userId && isRateLimited(String(userId))) {
+      console.warn(`[WEBHOOK] Rate limited user: ${userId}`);
+      // Still return 200 to prevent Telegram retries, but don't process
+      return NextResponse.json({ ok: true, rate_limited: true });
+    }
+
+    // Log incoming update type (minimal info for security)
     const updateType = body.message ? 'message' :
                        body.callback_query ? 'callback_query' :
                        body.edited_message ? 'edited_message' :
                        'unknown';
 
-    console.log(`[WEBHOOK] Incoming update:`, {
-      update_id: body.update_id,
-      type: updateType,
-      callback_data: body.callback_query?.data,
-      message_text: body.message?.text?.slice(0, 30),
-      from_id: body.callback_query?.from?.id || body.message?.from?.id,
-      chat_id: body.callback_query?.message?.chat?.id || body.message?.chat?.id,
-    });
+    console.log(`[WEBHOOK] Update ${body.update_id}: ${updateType}`);
 
     return await handleUpdate(request);
   } catch (error) {
@@ -1543,32 +1611,10 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET() {
-  // Debug endpoint to verify configuration
-  const supabase = getSupabaseAdmin();
-
-  // Get thread count from DB
-  let threadCount = 0;
-  try {
-    const { count } = await supabase
-      .from('telegram_threads')
-      .select('*', { count: 'exact', head: true });
-    threadCount = count || 0;
-  } catch {
-    // Ignore
-  }
-
+  // Health check endpoint - minimal info for security
   return NextResponse.json({
-    status: 'TbiliDog Forum Bot Webhook is active',
+    status: 'ok',
+    service: 'telegram-webhook',
     timestamp: new Date().toISOString(),
-    config: {
-      botToken: BOT_TOKEN ? `${BOT_TOKEN.slice(0, 10)}...` : 'MISSING',
-      botId: BOT_ID,
-      adminGroupId: ADMIN_GROUP_ID,
-      adminGroupIdRaw: ADMIN_GROUP_ID_RAW,
-      adminGroupIdValid: !isNaN(ADMIN_GROUP_ID) && ADMIN_GROUP_ID !== 0,
-    },
-    database: {
-      threadsCount: threadCount,
-    },
   });
 }
