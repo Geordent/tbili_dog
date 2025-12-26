@@ -17,6 +17,9 @@ const ADMIN_GROUP_ID_RAW = process.env.TELEGRAM_ADMIN_GROUP_ID || '';
 // Parse and normalize the group ID (handle potential spaces, ensure it's a number)
 const ADMIN_GROUP_ID = parseInt(ADMIN_GROUP_ID_RAW.trim(), 10);
 
+// Extract bot's own ID from token (format: "123456789:ABC...")
+const BOT_ID = BOT_TOKEN ? parseInt(BOT_TOKEN.split(':')[0], 10) : 0;
+
 // Validate required env vars
 if (!BOT_TOKEN) {
   console.error('[FORUM BOT] TELEGRAM_BOT_TOKEN is not set');
@@ -24,7 +27,7 @@ if (!BOT_TOKEN) {
 if (!ADMIN_GROUP_ID_RAW || isNaN(ADMIN_GROUP_ID)) {
   console.error('[FORUM BOT] TELEGRAM_ADMIN_GROUP_ID is not set or invalid:', ADMIN_GROUP_ID_RAW);
 } else {
-  console.log('[FORUM BOT] Configured for group ID:', ADMIN_GROUP_ID);
+  console.log('[FORUM BOT] Configured for group ID:', ADMIN_GROUP_ID, 'Bot ID:', BOT_ID);
 }
 
 // ============================================
@@ -426,15 +429,22 @@ bot.on('message', async (ctx) => {
 
     // Supergroup = admin replying in forum (compare as numbers)
     if ((chatType === 'supergroup' || chatType === 'group') && chatId === ADMIN_GROUP_ID) {
-      console.log(`[FORUM BOT] Message in admin group, thread: ${message.message_thread_id}`);
+      console.log(`[FORUM BOT] Message in admin group, thread: ${message.message_thread_id}`, {
+        fromId: message.from?.id,
+        fromIsBot: message.from?.is_bot,
+        senderChat: message.sender_chat?.id,
+        botId: BOT_ID,
+      });
 
-      // Ignore bot's own messages
-      if (message.from?.is_bot) {
-        console.log(`[FORUM BOT] Ignoring bot message`);
+      // ONLY ignore messages from THIS bot (prevent infinite loops)
+      // This allows: anonymous admins, other bots, regular admins
+      const senderId = message.from?.id || message.sender_chat?.id;
+      if (senderId === BOT_ID) {
+        console.log(`[FORUM BOT] Ignoring own bot message (ID: ${BOT_ID})`);
         return;
       }
 
-      // Ignore service messages
+      // Ignore service messages (topic created/closed/reopened)
       if (message.forum_topic_created || message.forum_topic_closed || message.forum_topic_reopened) {
         console.log(`[FORUM BOT] Ignoring service message`);
         return;
@@ -446,7 +456,7 @@ bot.on('message', async (ctx) => {
         return;
       }
 
-      console.log(`[FORUM BOT] Forwarding admin reply from thread ${message.message_thread_id}`);
+      console.log(`[FORUM BOT] Forwarding admin reply from thread ${message.message_thread_id}, sender: ${senderId}`);
       await forwardToUser(bot, supabase, message);
       return;
     }
@@ -530,6 +540,7 @@ export async function GET() {
     timestamp: new Date().toISOString(),
     config: {
       botToken: BOT_TOKEN ? `${BOT_TOKEN.slice(0, 10)}...` : 'MISSING',
+      botId: BOT_ID,
       adminGroupId: ADMIN_GROUP_ID,
       adminGroupIdRaw: ADMIN_GROUP_ID_RAW,
       adminGroupIdValid: !isNaN(ADMIN_GROUP_ID) && ADMIN_GROUP_ID !== 0,
