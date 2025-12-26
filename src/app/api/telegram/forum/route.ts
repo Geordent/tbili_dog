@@ -1598,9 +1598,28 @@ const handleUpdate = webhookCallback(bot, 'std/http');
 
 export async function POST(request: NextRequest) {
   try {
+    // Clone request to read body for logging (since body can only be read once)
+    const clonedRequest = request.clone();
+    const body = await clonedRequest.json();
+
+    // Log incoming update type
+    const updateType = body.message ? 'message' :
+                       body.callback_query ? 'callback_query' :
+                       body.edited_message ? 'edited_message' :
+                       'unknown';
+
+    console.log(`[WEBHOOK] Incoming update:`, {
+      update_id: body.update_id,
+      type: updateType,
+      callback_data: body.callback_query?.data,
+      message_text: body.message?.text?.slice(0, 30),
+      from_id: body.callback_query?.from?.id || body.message?.from?.id,
+      chat_id: body.callback_query?.message?.chat?.id || body.message?.chat?.id,
+    });
+
     return await handleUpdate(request);
   } catch (error) {
-    console.error('Webhook error:', error);
+    console.error('[WEBHOOK] Error:', error);
     // Always return 200 to prevent Telegram from retrying
     return NextResponse.json({ ok: true });
   }
