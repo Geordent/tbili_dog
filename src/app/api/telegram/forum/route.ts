@@ -1,0 +1,477 @@
+// ============================================
+// Telegram Forum Bot Webhook Handler
+// Bridges private messages with forum topics
+// ============================================
+
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { Bot, webhookCallback, GrammyError, HttpError } from 'grammy';
+import type { Message, Update } from 'grammy/types';
+
+// ============================================
+// CONFIGURATION
+// ============================================
+
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
+const ADMIN_GROUP_ID = process.env.TELEGRAM_ADMIN_GROUP_ID!;
+
+// Validate required env vars
+if (!BOT_TOKEN) {
+  console.error('TELEGRAM_BOT_TOKEN is not set');
+}
+if (!ADMIN_GROUP_ID) {
+  console.error('TELEGRAM_ADMIN_GROUP_ID is not set');
+}
+
+// ============================================
+// SUPABASE CLIENT
+// ============================================
+
+function getSupabaseAdmin() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    }
+  );
+}
+
+// ============================================
+// TYPES
+// ============================================
+
+interface ThreadRecord {
+  telegram_user_id: number;
+  thread_id: number;
+  username: string | null;
+  first_name: string;
+  last_name: string | null;
+}
+
+interface TelegramApiError {
+  error_code: number;
+  description: string;
+}
+
+// Error codes that indicate thread doesn't exist
+const THREAD_NOT_FOUND_ERRORS = [
+  'message thread not found',
+  'thread not found',
+  'TOPIC_DELETED',
+  'TOPIC_CLOSED',
+];
+
+// ============================================
+// HELPER FUNCTIONS
+// ============================================
+
+/**
+ * Get user display name for topic title
+ */
+function getUserDisplayName(
+  firstName: string,
+  lastName?: string | null,
+  username?: string | null
+): string {
+  let name = firstName;
+  if (lastName) {
+    name += ` ${lastName}`;
+  }
+  if (username) {
+    name += ` (@${username})`;
+  }
+  return name.slice(0, 128); // Telegram topic name limit
+}
+
+/**
+ * Check if error indicates thread doesn't exist
+ */
+function isThreadNotFoundError(error: unknown): boolean {
+  if (error instanceof GrammyError) {
+    const description = error.description.toLowerCase();
+    return THREAD_NOT_FOUND_ERRORS.some((e) => description.includes(e.toLowerCase()));
+  }
+  return false;
+}
+
+/**
+ * Get or create thread for user with proper concurrency handling
+ */
+async function getOrCreateThread(
+  bot: Bot,
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  userId: number,
+  firstName: string,
+  lastName?: string | null,
+  username?: string | null
+): Promise<{ threadId: number; isNew: boolean }> {
+  // Try to get existing thread
+  const { data: existing, error: selectError } = await supabase
+    .from('telegram_threads')
+    .select('thread_id, first_name, username')
+    .eq('telegram_user_id', userId)
+    .single();
+
+  if (selectError && selectError.code !== 'PGRST116') {
+    // PGRST116 = not found, which is expected for new users
+    console.error('Error fetching thread:', selectError);
+    throw new Error('Database error while fetching thread');
+  }
+
+  if (existing) {
+    // Update user info if changed (async, don't await)
+    if (existing.first_name !== firstName || existing.username !== username) {
+      void (async () => {
+        try {
+          await supabase
+            .from('telegram_threads')
+            .update({
+              first_name: firstName,
+              last_name: lastName,
+              username: username,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('telegram_user_id', userId);
+        } catch (err) {
+          console.error('Failed to update user info:', err);
+        }
+      })();
+    }
+
+    return { threadId: existing.thread_id, isNew: false };
+  }
+
+  // Create new forum topic
+  const topicName = getUserDisplayName(firstName, lastName, username);
+
+  try {
+    const topic = await bot.api.createForumTopic(ADMIN_GROUP_ID, topicName, {
+      icon_color: 0x6FB9F0, // Light blue
+    });
+
+    // Use upsert to handle race conditions
+    const { error: upsertError } = await supabase.from('telegram_threads').upsert(
+      {
+        telegram_user_id: userId,
+        thread_id: topic.message_thread_id,
+        first_name: firstName,
+        last_name: lastName,
+        username: username,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      {
+        onConflict: 'telegram_user_id',
+        ignoreDuplicates: false,
+      }
+    );
+
+    if (upsertError) {
+      console.error('Error upserting thread:', upsertError);
+      // Even if DB fails, we have the topic - try to use it
+    }
+
+    // Send welcome message to the topic
+    await bot.api.sendMessage(
+      ADMIN_GROUP_ID,
+      `🆕 *Новый диалог*\n\n` +
+        `👤 ${escapeMarkdown(topicName)}\n` +
+        `🆔 \`${userId}\`\n\n` +
+        `_Ответьте в этом топике для связи с клиентом_`,
+      {
+        message_thread_id: topic.message_thread_id,
+        parse_mode: 'MarkdownV2',
+      }
+    );
+
+    return { threadId: topic.message_thread_id, isNew: true };
+  } catch (error) {
+    console.error('Error creating forum topic:', error);
+    throw error;
+  }
+}
+
+/**
+ * Recreate thread if it was deleted
+ */
+async function recreateThread(
+  bot: Bot,
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  userId: number,
+  firstName: string,
+  lastName?: string | null,
+  username?: string | null
+): Promise<number> {
+  const topicName = getUserDisplayName(firstName, lastName, username);
+
+  const topic = await bot.api.createForumTopic(ADMIN_GROUP_ID, topicName, {
+    icon_color: 0xFFD67E, // Yellow - to indicate recreated
+  });
+
+  // Update DB with new thread_id
+  const { error } = await supabase
+    .from('telegram_threads')
+    .update({
+      thread_id: topic.message_thread_id,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('telegram_user_id', userId);
+
+  if (error) {
+    console.error('Error updating thread after recreation:', error);
+  }
+
+  // Notify about recreation
+  await bot.api.sendMessage(
+    ADMIN_GROUP_ID,
+    `⚠️ *Топик был пересоздан*\n\n` +
+      `👤 ${escapeMarkdown(topicName)}\n` +
+      `_Предыдущий топик был удалён_`,
+    {
+      message_thread_id: topic.message_thread_id,
+      parse_mode: 'MarkdownV2',
+    }
+  );
+
+  return topic.message_thread_id;
+}
+
+/**
+ * Escape special characters for MarkdownV2
+ */
+function escapeMarkdown(text: string): string {
+  return text.replace(/[_*[\]()~`>#+=|{}.!\\-]/g, '\\$&');
+}
+
+/**
+ * Forward message from user DM to forum topic
+ */
+async function forwardToForum(
+  bot: Bot,
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  message: Message
+): Promise<void> {
+  const userId = message.from!.id;
+  const firstName = message.from!.first_name;
+  const lastName = message.from!.last_name;
+  const username = message.from!.username;
+
+  // Get or create thread
+  let { threadId } = await getOrCreateThread(
+    bot,
+    supabase,
+    userId,
+    firstName,
+    lastName,
+    username
+  );
+
+  // Try to copy message to the forum topic
+  const copyMessage = async (targetThreadId: number, retry = false): Promise<void> => {
+    try {
+      await bot.api.copyMessage(ADMIN_GROUP_ID, message.chat.id, message.message_id, {
+        message_thread_id: targetThreadId,
+      });
+    } catch (error) {
+      if (isThreadNotFoundError(error) && !retry) {
+        // Thread was deleted, recreate it
+        console.log(`Thread ${targetThreadId} not found, recreating for user ${userId}`);
+        const newThreadId = await recreateThread(
+          bot,
+          supabase,
+          userId,
+          firstName,
+          lastName,
+          username
+        );
+        // Retry with new thread
+        await copyMessage(newThreadId, true);
+      } else {
+        throw error;
+      }
+    }
+  };
+
+  await copyMessage(threadId);
+}
+
+/**
+ * Forward reply from forum topic to user DM
+ */
+async function forwardToUser(
+  bot: Bot,
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  message: Message
+): Promise<void> {
+  const threadId = message.message_thread_id;
+
+  if (!threadId) {
+    console.log('Message not in a thread, ignoring');
+    return;
+  }
+
+  // Find user by thread_id
+  const { data: thread, error } = await supabase
+    .from('telegram_threads')
+    .select('telegram_user_id, first_name')
+    .eq('thread_id', threadId)
+    .single();
+
+  if (error || !thread) {
+    console.log(`No user found for thread ${threadId}`);
+    // React with 🤔 to indicate no user found
+    try {
+      await bot.api.setMessageReaction(message.chat.id, message.message_id, [
+        { type: 'emoji', emoji: '🤔' },
+      ]);
+    } catch {
+      // Ignore reaction errors
+    }
+    return;
+  }
+
+  try {
+    // Copy admin's message to user's DM
+    await bot.api.copyMessage(thread.telegram_user_id, message.chat.id, message.message_id);
+
+    // React with 👍 to confirm delivery
+    try {
+      await bot.api.setMessageReaction(message.chat.id, message.message_id, [
+        { type: 'emoji', emoji: '👍' },
+      ]);
+    } catch {
+      // Ignore reaction errors
+    }
+  } catch (error) {
+    console.error(`Failed to send message to user ${thread.telegram_user_id}:`, error);
+
+    // React with 👎 to indicate failure
+    try {
+      await bot.api.setMessageReaction(message.chat.id, message.message_id, [
+        { type: 'emoji', emoji: '👎' },
+      ]);
+    } catch {
+      // Ignore reaction errors
+    }
+
+    // Send error message in the thread
+    let errorMessage = 'Неизвестная ошибка';
+    if (error instanceof GrammyError) {
+      if (error.description.includes('bot was blocked')) {
+        errorMessage = 'Пользователь заблокировал бота';
+      } else if (error.description.includes('chat not found')) {
+        errorMessage = 'Чат с пользователем не найден';
+      } else {
+        errorMessage = error.description;
+      }
+    }
+
+    await bot.api.sendMessage(
+      message.chat.id,
+      `⚠️ _Не удалось доставить сообщение:_\n${escapeMarkdown(errorMessage)}`,
+      {
+        message_thread_id: threadId,
+        parse_mode: 'MarkdownV2',
+      }
+    );
+  }
+}
+
+// ============================================
+// BOT INITIALIZATION
+// ============================================
+
+const bot = new Bot(BOT_TOKEN);
+
+// Handle private messages (from users)
+bot.on('message', async (ctx) => {
+  const supabase = getSupabaseAdmin();
+  const message = ctx.message;
+
+  try {
+    // Private chat = user messaging the bot
+    if (ctx.chat.type === 'private') {
+      await forwardToForum(bot, supabase, message);
+      return;
+    }
+
+    // Supergroup = admin replying in forum
+    if (ctx.chat.type === 'supergroup' && ctx.chat.id.toString() === ADMIN_GROUP_ID) {
+      // Ignore bot's own messages
+      if (message.from?.is_bot) {
+        return;
+      }
+      // Ignore service messages
+      if (message.forum_topic_created || message.forum_topic_closed || message.forum_topic_reopened) {
+        return;
+      }
+      await forwardToUser(bot, supabase, message);
+      return;
+    }
+  } catch (error) {
+    console.error('Error handling message:', error);
+
+    // Try to notify about the error
+    if (ctx.chat.type === 'private') {
+      try {
+        await ctx.reply('❌ Произошла ошибка при обработке сообщения. Попробуйте позже.');
+      } catch {
+        // Ignore
+      }
+    }
+  }
+});
+
+// Handle /start command
+bot.command('start', async (ctx) => {
+  if (ctx.chat.type !== 'private') return;
+
+  await ctx.reply(
+    '👋 Привет! Я бот поддержки TbiliDog.\n\n' +
+    '📝 Напишите ваш вопрос, и мы ответим вам в ближайшее время.\n\n' +
+    '🐕 Для бронирования посетите наш сайт: tbilidog.vercel.app'
+  );
+});
+
+// Error handler
+bot.catch((err) => {
+  const ctx = err.ctx;
+  console.error(`Error while handling update ${ctx.update.update_id}:`);
+
+  const e = err.error;
+  if (e instanceof GrammyError) {
+    console.error('Error in request:', e.description);
+  } else if (e instanceof HttpError) {
+    console.error('Could not contact Telegram:', e);
+  } else {
+    console.error('Unknown error:', e);
+  }
+});
+
+// ============================================
+// WEBHOOK HANDLER
+// ============================================
+
+const handleUpdate = webhookCallback(bot, 'std/http');
+
+export async function POST(request: NextRequest) {
+  try {
+    return await handleUpdate(request);
+  } catch (error) {
+    console.error('Webhook error:', error);
+    // Always return 200 to prevent Telegram from retrying
+    return NextResponse.json({ ok: true });
+  }
+}
+
+export async function GET() {
+  return NextResponse.json({
+    status: 'TbiliDog Forum Bot Webhook is active',
+    timestamp: new Date().toISOString(),
+    groupId: ADMIN_GROUP_ID ? 'configured' : 'missing',
+  });
+}

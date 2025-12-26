@@ -136,6 +136,34 @@ export interface Database {
           updated_at?: string;
         };
       };
+      telegram_threads: {
+        Row: {
+          telegram_user_id: number;
+          thread_id: number;
+          username: string | null;
+          first_name: string;
+          last_name: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          telegram_user_id: number;
+          thread_id: number;
+          username?: string | null;
+          first_name: string;
+          last_name?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          telegram_user_id?: number;
+          thread_id?: number;
+          username?: string | null;
+          first_name?: string;
+          last_name?: string | null;
+          updated_at?: string;
+        };
+      };
     };
     Functions: {
       check_booking_availability: {
