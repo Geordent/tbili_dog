@@ -9,6 +9,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { locales, type Locale } from '@/i18n/config';
+import AuthProvider from '@/components/AuthProvider';
 import '../globals.css';
 
 // Font - Nunito is soft, rounded, and highly readable
@@ -89,7 +90,9 @@ export default async function LocaleLayout({
       </head>
       <body className={`${nunito.className} antialiased bg-pattern`}>
         <NextIntlClientProvider messages={messages}>
-          {children}
+          <AuthProvider>
+            {children}
+          </AuthProvider>
         </NextIntlClientProvider>
       </body>
     </html>

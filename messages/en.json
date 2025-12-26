@@ -155,6 +155,11 @@
       "completed": "Completed"
     }
   },
+  "onboarding": {
+    "phoneTitle": "Enter your phone number",
+    "phoneDescription": "We need your phone number to complete registration and confirm bookings.",
+    "phoneHint": "We only use your phone for booking confirmations"
+  },
   "errors": {
     "required": "This field is required",
     "invalidEmail": "Invalid email address",
