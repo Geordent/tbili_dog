@@ -956,11 +956,23 @@ bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
 // ADMIN CALLBACK HANDLERS (Inline Buttons)
 // ============================================
 
-// Handle booking details view
-bot.callbackQuery(/^adm_book_(.+)$/, async (ctx) => {
-  const bookingId = ctx.match[1];
+// Handle booking details view - parse callback_data directly for reliability
+bot.callbackQuery(/^adm_book_/, async (ctx) => {
+  // Parse booking ID from callback_data directly (more reliable than ctx.match)
+  const callbackData = ctx.callbackQuery.data || '';
+  const bookingId = callbackData.replace('adm_book_', '');
 
-  console.log(`[ADMIN] Viewing booking: ${bookingId}`);
+  console.log(`[ADMIN] Viewing booking callback received:`, {
+    callbackData,
+    bookingId,
+    chatId: ctx.chat?.id,
+  });
+
+  if (!bookingId) {
+    console.error('[ADMIN] No booking ID found in callback');
+    await ctx.answerCallbackQuery({ text: '❌ Ошибка: ID не найден', show_alert: true });
+    return;
+  }
 
   // Answer callback immediately to stop loading
   await ctx.answerCallbackQuery({ text: '📋 Загрузка...' });
@@ -984,6 +996,8 @@ bot.callbackQuery(/^adm_book_(.+)$/, async (ctx) => {
       .eq('id', bookingId)
       .single();
 
+    console.log(`[ADMIN] Booking query result:`, { booking: booking?.id, error });
+
     if (error || !booking) {
       console.error('[ADMIN] Booking not found:', error);
       await ctx.reply('❌ Бронь не найдена');
@@ -994,48 +1008,116 @@ bot.callbackQuery(/^adm_book_(.+)$/, async (ctx) => {
     const pet = booking.pets as unknown as { name: string; breed: string } | null;
 
     const statusText: Record<string, string> = {
-      pending: '⏳ Ожидает',
+      pending: '⏳ Ожидает подтверждения',
       confirmed: '✅ Подтверждено',
       rejected: '❌ Отклонено',
       cancelled: '🚫 Отменено',
       completed: '✔️ Завершено',
     };
 
+    // Format phone as clickable link (HTML mode for better compatibility)
+    const clientPhone = profile?.phone || 'Не указан';
+    const phoneDisplay = clientPhone !== 'Не указан'
+      ? `<a href="tel:${clientPhone.replace(/\s/g, '')}">${clientPhone}</a>`
+      : clientPhone;
+
+    // Use HTML mode for phone link support
     const details =
-      `📋 *Детали бронирования*\n\n` +
-      `👤 *Клиент:* ${escapeMarkdown(profile?.full_name || 'Unknown')}\n` +
-      `📱 *Телефон:* ${escapeMarkdown(profile?.phone || 'Не указан')}\n` +
-      `🐕 *Питомец:* ${escapeMarkdown(pet?.name || '-')} \\(${escapeMarkdown(pet?.breed || 'порода не указана')}\\)\n` +
-      `📅 *Даты:* ${escapeMarkdown(format(parseISO(booking.start_date), 'dd.MM.yyyy'))} — ${escapeMarkdown(format(parseISO(booking.end_date), 'dd.MM.yyyy'))}\n` +
-      `🛎 *Услуга:* ${escapeMarkdown(booking.service_type)}\n` +
-      `💰 *Сумма:* ${booking.total_price} GEL\n` +
-      `📊 *Статус:* ${statusText[booking.status] || booking.status}\n` +
-      (booking.notes ? `\n💬 *Заметки:* ${escapeMarkdown(booking.notes)}` : '');
+      `📋 <b>Детали бронирования</b>\n\n` +
+      `👤 <b>Клиент:</b> ${profile?.full_name || 'Unknown'}\n` +
+      `📱 <b>Телефон:</b> ${phoneDisplay}\n` +
+      `🐕 <b>Питомец:</b> ${pet?.name || '-'} (${pet?.breed || 'порода не указана'})\n` +
+      `📅 <b>Даты:</b> ${format(parseISO(booking.start_date), 'dd.MM.yyyy')} — ${format(parseISO(booking.end_date), 'dd.MM.yyyy')}\n` +
+      `🛎 <b>Услуга:</b> ${booking.service_type}\n` +
+      `💰 <b>Сумма:</b> ${booking.total_price} GEL\n` +
+      `📊 <b>Статус:</b> ${statusText[booking.status] || booking.status}\n` +
+      (booking.notes ? `\n💬 <b>Заметки:</b> ${booking.notes}` : '');
 
     const buttons = [];
 
-    // Show cancel button only for active bookings
-    if (booking.status === 'pending' || booking.status === 'confirmed') {
+    // Show action buttons based on status
+    if (booking.status === 'pending') {
+      // For pending: show both confirm and cancel
+      buttons.push([
+        { text: '✅ Подтвердить', callback_data: `adm_confirm_${bookingId}` },
+        { text: '❌ Отклонить', callback_data: `adm_cancel_${bookingId}` },
+      ]);
+    } else if (booking.status === 'confirmed') {
+      // For confirmed: only cancel option
       buttons.push([{ text: '❌ Отменить бронь', callback_data: `adm_cancel_${bookingId}` }]);
     }
 
     buttons.push([{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]);
 
     await ctx.editMessageText(details, {
-      parse_mode: 'MarkdownV2',
+      parse_mode: 'HTML',
       reply_markup: { inline_keyboard: buttons },
     });
+
+    console.log(`[ADMIN] Booking details displayed for ${bookingId}`);
   } catch (error) {
     console.error('[ADMIN] View booking error:', error);
     await ctx.reply('❌ Ошибка при загрузке брони');
   }
 });
 
-// Handle cancel booking from admin panel
-bot.callbackQuery(/^adm_cancel_(.+)$/, async (ctx) => {
-  const bookingId = ctx.match[1];
+// Handle CONFIRM booking from admin panel
+bot.callbackQuery(/^adm_confirm_/, async (ctx) => {
+  const callbackData = ctx.callbackQuery.data || '';
+  const bookingId = callbackData.replace('adm_confirm_', '');
+
+  console.log(`[ADMIN] Confirming booking: ${bookingId}`);
+
+  if (!bookingId) {
+    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
+    return;
+  }
+
+  // Answer callback immediately
+  await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
+
+  const supabase = getSupabaseAdmin();
+
+  try {
+    const { error } = await supabase
+      .from('bookings')
+      .update({ status: 'confirmed' })
+      .eq('id', bookingId);
+
+    if (error) {
+      console.error('[ADMIN] Confirm error:', error);
+      await ctx.reply('❌ Ошибка при подтверждении');
+      return;
+    }
+
+    await ctx.editMessageText(
+      '✅ <b>Бронирование подтверждено!</b>\n\nСтатус обновлен.',
+      {
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [[{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]],
+        },
+      }
+    );
+
+    console.log(`[ADMIN] Booking ${bookingId} confirmed`);
+  } catch (error) {
+    console.error('[ADMIN] Confirm booking error:', error);
+    await ctx.reply('❌ Ошибка при подтверждении');
+  }
+});
+
+// Handle CANCEL/REJECT booking from admin panel
+bot.callbackQuery(/^adm_cancel_/, async (ctx) => {
+  const callbackData = ctx.callbackQuery.data || '';
+  const bookingId = callbackData.replace('adm_cancel_', '');
 
   console.log(`[ADMIN] Cancelling booking: ${bookingId}`);
+
+  if (!bookingId) {
+    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
+    return;
+  }
 
   // Answer callback immediately
   await ctx.answerCallbackQuery({ text: '⏳ Отменяем...' });
@@ -1049,14 +1131,15 @@ bot.callbackQuery(/^adm_cancel_(.+)$/, async (ctx) => {
       .eq('id', bookingId);
 
     if (error) {
+      console.error('[ADMIN] Cancel error:', error);
       await ctx.reply('❌ Ошибка при отмене брони');
       return;
     }
 
     await ctx.editMessageText(
-      '🚫 *Бронирование отменено*\n\nСтатус обновлен на "cancelled"\\.',
+      '🚫 <b>Бронирование отменено</b>\n\nСтатус обновлен на "cancelled".',
       {
-        parse_mode: 'MarkdownV2',
+        parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [[{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]],
         },
@@ -1211,11 +1294,17 @@ bot.on('message:contact', async (ctx) => {
 // CALLBACK QUERY HANDLERS (Inline Button Actions)
 // ============================================
 
-// Handle confirm booking button
-bot.callbackQuery(/^confirm_(.+)$/, async (ctx) => {
-  const bookingId = ctx.match[1];
+// Handle confirm booking button (from booking notification message)
+bot.callbackQuery(/^confirm_/, async (ctx) => {
+  const callbackData = ctx.callbackQuery.data || '';
+  const bookingId = callbackData.replace('confirm_', '');
 
-  console.log(`[FORUM BOT] Confirm callback for booking: ${bookingId}`);
+  console.log(`[FORUM BOT] Confirm callback:`, { callbackData, bookingId });
+
+  if (!bookingId) {
+    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
+    return;
+  }
 
   // Answer callback immediately to stop loading indicator
   await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
@@ -1233,23 +1322,19 @@ bot.callbackQuery(/^confirm_(.+)$/, async (ctx) => {
 
     if (error || !booking) {
       console.error('[FORUM BOT] Error confirming booking:', error);
-      // Send error message in chat since callback already answered
       await ctx.reply('❌ Ошибка: заказ не найден');
       return;
     }
 
-    // Edit message to remove buttons (reply_markup: undefined removes inline keyboard)
-    // Keep original text, just add status at the end without markdown parsing issues
+    // Edit message to remove buttons and add confirmation status
     const originalText = ctx.callbackQuery.message?.text || 'Заказ';
 
     try {
-      // Try to edit message - remove buttons and add plain text status
       await ctx.editMessageText(
         originalText + '\n\n✅ ЗАКАЗ ПОДТВЕРЖДЁН',
         { reply_markup: undefined }
       );
     } catch (editError) {
-      // If edit fails, just send a new message
       console.log('[FORUM BOT] Could not edit message, sending new one');
       await ctx.reply('✅ Заказ подтверждён!', {
         message_thread_id: ctx.callbackQuery.message?.message_thread_id,
@@ -1263,11 +1348,17 @@ bot.callbackQuery(/^confirm_(.+)$/, async (ctx) => {
   }
 });
 
-// Handle reject booking button
-bot.callbackQuery(/^reject_(.+)$/, async (ctx) => {
-  const bookingId = ctx.match[1];
+// Handle reject booking button (from booking notification message)
+bot.callbackQuery(/^reject_/, async (ctx) => {
+  const callbackData = ctx.callbackQuery.data || '';
+  const bookingId = callbackData.replace('reject_', '');
 
-  console.log(`[FORUM BOT] Reject callback for booking: ${bookingId}`);
+  console.log(`[FORUM BOT] Reject callback:`, { callbackData, bookingId });
+
+  if (!bookingId) {
+    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
+    return;
+  }
 
   // Answer callback immediately to stop loading indicator
   await ctx.answerCallbackQuery({ text: '⏳ Отклоняем...' });
@@ -1311,12 +1402,18 @@ bot.callbackQuery(/^reject_(.+)$/, async (ctx) => {
   }
 });
 
-// Handle contact button
-bot.callbackQuery(/^contact_(.+)$/, async (ctx) => {
-  const bookingId = ctx.match[1];
+// Handle contact button (from booking notification message)
+bot.callbackQuery(/^contact_/, async (ctx) => {
+  const callbackData = ctx.callbackQuery.data || '';
+  const bookingId = callbackData.replace('contact_', '');
   const threadId = ctx.callbackQuery.message?.message_thread_id;
 
-  console.log(`[FORUM BOT] Contact callback for booking: ${bookingId}`);
+  console.log(`[FORUM BOT] Contact callback:`, { callbackData, bookingId });
+
+  if (!bookingId) {
+    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
+    return;
+  }
 
   // Answer callback immediately
   await ctx.answerCallbackQuery({ text: '📞 Загружаем контакт...' });
