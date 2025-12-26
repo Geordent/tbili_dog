@@ -435,28 +435,6 @@ async function forwardToUser(
 const bot = new Bot(BOT_TOKEN);
 
 // ============================================
-// DEBUG MIDDLEWARE - Log all callback queries
-// ============================================
-bot.on('callback_query:data', async (ctx, next) => {
-  const data = ctx.callbackQuery.data;
-  const chatId = ctx.callbackQuery.message?.chat.id;
-  const threadId = ctx.callbackQuery.message?.message_thread_id;
-
-  console.log(`[CALLBACK DEBUG] Received callback_query:`, {
-    data,
-    chatId,
-    threadId,
-    from: ctx.from?.id,
-    messageId: ctx.callbackQuery.message?.message_id,
-  });
-
-  // Continue to specific handlers
-  await next();
-
-  console.log(`[CALLBACK DEBUG] Handler completed for: ${data}`);
-});
-
-// ============================================
 // COMMAND HANDLERS (must be registered BEFORE general message handler)
 // ============================================
 
@@ -953,257 +931,327 @@ bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
 });
 
 // ============================================
-// ADMIN CALLBACK HANDLERS (Inline Buttons)
+// UNIFIED CALLBACK QUERY ROUTER
+// All callback_query handling in one place for reliability
 // ============================================
 
-// Handle booking details view - parse callback_data directly for reliability
-bot.callbackQuery(/^adm_book_/, async (ctx) => {
-  // Parse booking ID from callback_data directly (more reliable than ctx.match)
-  const callbackData = ctx.callbackQuery.data || '';
-  const bookingId = callbackData.replace('adm_book_', '');
+bot.on('callback_query:data', async (ctx) => {
+  const data = ctx.callbackQuery.data;
+  const supabase = getSupabaseAdmin();
 
-  console.log(`[ADMIN] Viewing booking callback received:`, {
-    callbackData,
-    bookingId,
+  console.log(`[CALLBACK] Received:`, {
+    data,
     chatId: ctx.chat?.id,
+    from: ctx.from?.id,
+    messageId: ctx.callbackQuery.message?.message_id,
   });
 
-  if (!bookingId) {
-    console.error('[ADMIN] No booking ID found in callback');
-    await ctx.answerCallbackQuery({ text: '❌ Ошибка: ID не найден', show_alert: true });
-    return;
-  }
-
-  // Answer callback immediately to stop loading
-  await ctx.answerCallbackQuery({ text: '📋 Загрузка...' });
-
-  const supabase = getSupabaseAdmin();
-
   try {
-    const { data: booking, error } = await supabase
-      .from('bookings')
-      .select(`
-        id,
-        start_date,
-        end_date,
-        status,
-        total_price,
-        service_type,
-        notes,
-        profiles:user_id (full_name, phone),
-        pets:pet_id (name, breed)
-      `)
-      .eq('id', bookingId)
-      .single();
+    // ========================================
+    // ADMIN PANEL: View booking details
+    // ========================================
+    if (data.startsWith('adm_book_')) {
+      const bookingId = data.replace('adm_book_', '');
+      console.log(`[CALLBACK] Admin view booking: ${bookingId}`);
 
-    console.log(`[ADMIN] Booking query result:`, { booking: booking?.id, error });
+      if (!bookingId) {
+        await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
+        return;
+      }
 
-    if (error || !booking) {
-      console.error('[ADMIN] Booking not found:', error);
-      await ctx.reply('❌ Бронь не найдена');
+      await ctx.answerCallbackQuery({ text: '📋 Загрузка...' });
+
+      const { data: booking, error } = await supabase
+        .from('bookings')
+        .select(`
+          id, start_date, end_date, status, total_price, service_type, notes,
+          profiles:user_id (full_name, phone),
+          pets:pet_id (name, breed)
+        `)
+        .eq('id', bookingId)
+        .single();
+
+      if (error || !booking) {
+        console.error('[CALLBACK] Booking not found:', error);
+        await ctx.reply('❌ Бронь не найдена');
+        return;
+      }
+
+      const profile = booking.profiles as unknown as { full_name: string; phone: string } | null;
+      const pet = booking.pets as unknown as { name: string; breed: string } | null;
+
+      const statusText: Record<string, string> = {
+        pending: '⏳ Ожидает',
+        confirmed: '✅ Подтверждено',
+        rejected: '❌ Отклонено',
+        cancelled: '🚫 Отменено',
+        completed: '✔️ Завершено',
+      };
+
+      const clientPhone = profile?.phone || 'Не указан';
+      const phoneDisplay = clientPhone !== 'Не указан'
+        ? `<a href="tel:${clientPhone.replace(/\s/g, '')}">${clientPhone}</a>`
+        : clientPhone;
+
+      const details =
+        `📋 <b>Детали бронирования</b>\n\n` +
+        `👤 <b>Клиент:</b> ${profile?.full_name || 'Unknown'}\n` +
+        `📱 <b>Телефон:</b> ${phoneDisplay}\n` +
+        `🐕 <b>Питомец:</b> ${pet?.name || '-'} (${pet?.breed || 'порода не указана'})\n` +
+        `📅 <b>Даты:</b> ${format(parseISO(booking.start_date), 'dd.MM.yyyy')} — ${format(parseISO(booking.end_date), 'dd.MM.yyyy')}\n` +
+        `🛎 <b>Услуга:</b> ${booking.service_type}\n` +
+        `💰 <b>Сумма:</b> ${booking.total_price} GEL\n` +
+        `📊 <b>Статус:</b> ${statusText[booking.status] || booking.status}\n` +
+        (booking.notes ? `\n💬 <b>Заметки:</b> ${booking.notes}` : '');
+
+      const buttons = [];
+      if (booking.status === 'pending') {
+        buttons.push([
+          { text: '✅ Подтвердить', callback_data: `adm_confirm_${bookingId}` },
+          { text: '❌ Отклонить', callback_data: `adm_cancel_${bookingId}` },
+        ]);
+      } else if (booking.status === 'confirmed') {
+        buttons.push([{ text: '❌ Отменить бронь', callback_data: `adm_cancel_${bookingId}` }]);
+      }
+      buttons.push([{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]);
+
+      await ctx.editMessageText(details, {
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: buttons },
+      });
+
+      console.log(`[CALLBACK] Booking ${bookingId} details shown`);
       return;
     }
 
-    const profile = booking.profiles as unknown as { full_name: string; phone: string } | null;
-    const pet = booking.pets as unknown as { name: string; breed: string } | null;
+    // ========================================
+    // ADMIN PANEL: Confirm booking
+    // ========================================
+    if (data.startsWith('adm_confirm_')) {
+      const bookingId = data.replace('adm_confirm_', '');
+      console.log(`[CALLBACK] Admin confirm booking: ${bookingId}`);
 
-    const statusText: Record<string, string> = {
-      pending: '⏳ Ожидает подтверждения',
-      confirmed: '✅ Подтверждено',
-      rejected: '❌ Отклонено',
-      cancelled: '🚫 Отменено',
-      completed: '✔️ Завершено',
-    };
+      await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
 
-    // Format phone as clickable link (HTML mode for better compatibility)
-    const clientPhone = profile?.phone || 'Не указан';
-    const phoneDisplay = clientPhone !== 'Не указан'
-      ? `<a href="tel:${clientPhone.replace(/\s/g, '')}">${clientPhone}</a>`
-      : clientPhone;
+      const { error } = await supabase
+        .from('bookings')
+        .update({ status: 'confirmed' })
+        .eq('id', bookingId);
 
-    // Use HTML mode for phone link support
-    const details =
-      `📋 <b>Детали бронирования</b>\n\n` +
-      `👤 <b>Клиент:</b> ${profile?.full_name || 'Unknown'}\n` +
-      `📱 <b>Телефон:</b> ${phoneDisplay}\n` +
-      `🐕 <b>Питомец:</b> ${pet?.name || '-'} (${pet?.breed || 'порода не указана'})\n` +
-      `📅 <b>Даты:</b> ${format(parseISO(booking.start_date), 'dd.MM.yyyy')} — ${format(parseISO(booking.end_date), 'dd.MM.yyyy')}\n` +
-      `🛎 <b>Услуга:</b> ${booking.service_type}\n` +
-      `💰 <b>Сумма:</b> ${booking.total_price} GEL\n` +
-      `📊 <b>Статус:</b> ${statusText[booking.status] || booking.status}\n` +
-      (booking.notes ? `\n💬 <b>Заметки:</b> ${booking.notes}` : '');
+      if (error) {
+        await ctx.reply('❌ Ошибка при подтверждении');
+        return;
+      }
 
-    const buttons = [];
-
-    // Show action buttons based on status
-    if (booking.status === 'pending') {
-      // For pending: show both confirm and cancel
-      buttons.push([
-        { text: '✅ Подтвердить', callback_data: `adm_confirm_${bookingId}` },
-        { text: '❌ Отклонить', callback_data: `adm_cancel_${bookingId}` },
-      ]);
-    } else if (booking.status === 'confirmed') {
-      // For confirmed: only cancel option
-      buttons.push([{ text: '❌ Отменить бронь', callback_data: `adm_cancel_${bookingId}` }]);
-    }
-
-    buttons.push([{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]);
-
-    await ctx.editMessageText(details, {
-      parse_mode: 'HTML',
-      reply_markup: { inline_keyboard: buttons },
-    });
-
-    console.log(`[ADMIN] Booking details displayed for ${bookingId}`);
-  } catch (error) {
-    console.error('[ADMIN] View booking error:', error);
-    await ctx.reply('❌ Ошибка при загрузке брони');
-  }
-});
-
-// Handle CONFIRM booking from admin panel
-bot.callbackQuery(/^adm_confirm_/, async (ctx) => {
-  const callbackData = ctx.callbackQuery.data || '';
-  const bookingId = callbackData.replace('adm_confirm_', '');
-
-  console.log(`[ADMIN] Confirming booking: ${bookingId}`);
-
-  if (!bookingId) {
-    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
-    return;
-  }
-
-  // Answer callback immediately
-  await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
-
-  const supabase = getSupabaseAdmin();
-
-  try {
-    const { error } = await supabase
-      .from('bookings')
-      .update({ status: 'confirmed' })
-      .eq('id', bookingId);
-
-    if (error) {
-      console.error('[ADMIN] Confirm error:', error);
-      await ctx.reply('❌ Ошибка при подтверждении');
-      return;
-    }
-
-    await ctx.editMessageText(
-      '✅ <b>Бронирование подтверждено!</b>\n\nСтатус обновлен.',
-      {
+      await ctx.editMessageText('✅ <b>Бронирование подтверждено!</b>', {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [[{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]],
         },
-      }
-    );
+      });
 
-    console.log(`[ADMIN] Booking ${bookingId} confirmed`);
-  } catch (error) {
-    console.error('[ADMIN] Confirm booking error:', error);
-    await ctx.reply('❌ Ошибка при подтверждении');
-  }
-});
-
-// Handle CANCEL/REJECT booking from admin panel
-bot.callbackQuery(/^adm_cancel_/, async (ctx) => {
-  const callbackData = ctx.callbackQuery.data || '';
-  const bookingId = callbackData.replace('adm_cancel_', '');
-
-  console.log(`[ADMIN] Cancelling booking: ${bookingId}`);
-
-  if (!bookingId) {
-    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
-    return;
-  }
-
-  // Answer callback immediately
-  await ctx.answerCallbackQuery({ text: '⏳ Отменяем...' });
-
-  const supabase = getSupabaseAdmin();
-
-  try {
-    const { error } = await supabase
-      .from('bookings')
-      .update({ status: 'cancelled' })
-      .eq('id', bookingId);
-
-    if (error) {
-      console.error('[ADMIN] Cancel error:', error);
-      await ctx.reply('❌ Ошибка при отмене брони');
+      console.log(`[CALLBACK] Booking ${bookingId} confirmed`);
       return;
     }
 
-    await ctx.editMessageText(
-      '🚫 <b>Бронирование отменено</b>\n\nСтатус обновлен на "cancelled".',
-      {
+    // ========================================
+    // ADMIN PANEL: Cancel/Reject booking
+    // ========================================
+    if (data.startsWith('adm_cancel_')) {
+      const bookingId = data.replace('adm_cancel_', '');
+      console.log(`[CALLBACK] Admin cancel booking: ${bookingId}`);
+
+      await ctx.answerCallbackQuery({ text: '⏳ Отменяем...' });
+
+      const { error } = await supabase
+        .from('bookings')
+        .update({ status: 'cancelled' })
+        .eq('id', bookingId);
+
+      if (error) {
+        await ctx.reply('❌ Ошибка при отмене');
+        return;
+      }
+
+      await ctx.editMessageText('🚫 <b>Бронирование отменено</b>', {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [[{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]],
         },
-      }
-    );
+      });
 
-    console.log(`[ADMIN] Booking ${bookingId} cancelled`);
-  } catch (error) {
-    console.error('[ADMIN] Cancel booking error:', error);
-    await ctx.reply('❌ Ошибка при отмене');
-  }
-});
-
-// Handle back to list
-bot.callbackQuery('adm_back_list', async (ctx) => {
-  console.log('[ADMIN] Back to list requested');
-
-  // Answer callback immediately
-  await ctx.answerCallbackQuery({ text: '📋 Загрузка списка...' });
-
-  const supabase = getSupabaseAdmin();
-
-  try {
-    const today = format(new Date(), 'yyyy-MM-dd');
-    const { data: bookings } = await supabase
-      .from('bookings')
-      .select(`
-        id,
-        start_date,
-        status,
-        profiles:user_id (full_name),
-        pets:pet_id (name)
-      `)
-      .gte('end_date', today)
-      .in('status', ['pending', 'confirmed'])
-      .order('start_date', { ascending: true })
-      .limit(20);
-
-    if (!bookings || bookings.length === 0) {
-      await ctx.editMessageText('📭 Нет активных бронирований');
+      console.log(`[CALLBACK] Booking ${bookingId} cancelled`);
       return;
     }
 
-    const buttons = bookings.map((b) => {
-      const profile = b.profiles as unknown as { full_name: string } | null;
-      const pet = b.pets as unknown as { name: string } | null;
-      const date = format(parseISO(b.start_date), 'dd.MM');
-      const name = profile?.full_name?.split(' ')[0] || 'Клиент';
-      const petName = pet?.name || '🐕';
-      const statusIcon = b.status === 'confirmed' ? '✅' : '⏳';
+    // ========================================
+    // ADMIN PANEL: Back to bookings list
+    // ========================================
+    if (data === 'adm_back_list') {
+      console.log(`[CALLBACK] Admin back to list`);
 
-      return [{
-        text: `${statusIcon} ${date} ${name} (${petName})`,
-        callback_data: `adm_book_${b.id}`,
-      }];
-    });
+      await ctx.answerCallbackQuery({ text: '📋 Загрузка...' });
 
-    await ctx.editMessageText('📋 *Активные бронирования:*', {
-      parse_mode: 'MarkdownV2',
-      reply_markup: { inline_keyboard: buttons },
-    });
+      const today = format(new Date(), 'yyyy-MM-dd');
+      const { data: bookings } = await supabase
+        .from('bookings')
+        .select(`
+          id, start_date, status,
+          profiles:user_id (full_name),
+          pets:pet_id (name)
+        `)
+        .gte('end_date', today)
+        .in('status', ['pending', 'confirmed'])
+        .order('start_date', { ascending: true })
+        .limit(20);
+
+      if (!bookings || bookings.length === 0) {
+        await ctx.editMessageText('📭 Нет активных бронирований');
+        return;
+      }
+
+      const buttons = bookings.map((b) => {
+        const profile = b.profiles as unknown as { full_name: string } | null;
+        const pet = b.pets as unknown as { name: string } | null;
+        const date = format(parseISO(b.start_date), 'dd.MM');
+        const name = profile?.full_name?.split(' ')[0] || 'Клиент';
+        const petName = pet?.name || '🐕';
+        const statusIcon = b.status === 'confirmed' ? '✅' : '⏳';
+
+        return [{
+          text: `${statusIcon} ${date} ${name} (${petName})`,
+          callback_data: `adm_book_${b.id}`,
+        }];
+      });
+
+      await ctx.editMessageText('📋 <b>Активные бронирования:</b>', {
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: buttons },
+      });
+
+      console.log(`[CALLBACK] Bookings list shown`);
+      return;
+    }
+
+    // ========================================
+    // BOOKING NOTIFICATIONS: Confirm
+    // ========================================
+    if (data.startsWith('confirm_')) {
+      const bookingId = data.replace('confirm_', '');
+      console.log(`[CALLBACK] Confirm booking notification: ${bookingId}`);
+
+      await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
+
+      const { error } = await supabase
+        .from('bookings')
+        .update({ status: 'confirmed' })
+        .eq('id', bookingId);
+
+      if (error) {
+        await ctx.reply('❌ Ошибка: заказ не найден');
+        return;
+      }
+
+      const originalText = ctx.callbackQuery.message?.text || 'Заказ';
+      try {
+        await ctx.editMessageText(originalText + '\n\n✅ ЗАКАЗ ПОДТВЕРЖДЁН', {
+          reply_markup: undefined,
+        });
+      } catch {
+        await ctx.reply('✅ Заказ подтверждён!', {
+          message_thread_id: ctx.callbackQuery.message?.message_thread_id,
+        });
+      }
+
+      console.log(`[CALLBACK] Booking ${bookingId} confirmed via notification`);
+      return;
+    }
+
+    // ========================================
+    // BOOKING NOTIFICATIONS: Reject
+    // ========================================
+    if (data.startsWith('reject_')) {
+      const bookingId = data.replace('reject_', '');
+      console.log(`[CALLBACK] Reject booking notification: ${bookingId}`);
+
+      await ctx.answerCallbackQuery({ text: '⏳ Отклоняем...' });
+
+      const { error } = await supabase
+        .from('bookings')
+        .update({ status: 'rejected' })
+        .eq('id', bookingId);
+
+      if (error) {
+        await ctx.reply('❌ Ошибка: заказ не найден');
+        return;
+      }
+
+      const originalText = ctx.callbackQuery.message?.text || 'Заказ';
+      try {
+        await ctx.editMessageText(originalText + '\n\n❌ ЗАКАЗ ОТКЛОНЁН', {
+          reply_markup: undefined,
+        });
+      } catch {
+        await ctx.reply('❌ Заказ отклонён', {
+          message_thread_id: ctx.callbackQuery.message?.message_thread_id,
+        });
+      }
+
+      console.log(`[CALLBACK] Booking ${bookingId} rejected via notification`);
+      return;
+    }
+
+    // ========================================
+    // BOOKING NOTIFICATIONS: Contact
+    // ========================================
+    if (data.startsWith('contact_')) {
+      const bookingId = data.replace('contact_', '');
+      const threadId = ctx.callbackQuery.message?.message_thread_id;
+      console.log(`[CALLBACK] Contact for booking: ${bookingId}`);
+
+      await ctx.answerCallbackQuery({ text: '📞 Загружаем...' });
+
+      const { data: booking, error } = await supabase
+        .from('bookings')
+        .select(`id, profiles:user_id (full_name, phone)`)
+        .eq('id', bookingId)
+        .single();
+
+      if (error || !booking) {
+        await ctx.reply('❌ Заказ не найден', { message_thread_id: threadId });
+        return;
+      }
+
+      const profile = booking.profiles as unknown as { full_name: string; phone: string } | null;
+      const clientPhone = profile?.phone || 'Не указан';
+      const phoneLink = clientPhone !== 'Не указан'
+        ? `<a href="tel:${clientPhone.replace(/\s/g, '')}">${clientPhone}</a>`
+        : clientPhone;
+
+      await ctx.api.sendMessage(ctx.chat!.id,
+        `📞 <b>Контакт клиента</b>\n\n` +
+        `👤 <b>Имя:</b> ${profile?.full_name || 'Клиент'}\n` +
+        `📱 <b>Телефон:</b> ${phoneLink}`,
+        { parse_mode: 'HTML', message_thread_id: threadId }
+      );
+
+      console.log(`[CALLBACK] Contact sent for booking ${bookingId}`);
+      return;
+    }
+
+    // ========================================
+    // UNKNOWN CALLBACK
+    // ========================================
+    console.warn(`[CALLBACK] Unknown callback: ${data}`);
+    await ctx.answerCallbackQuery({ text: '⚠️ Неизвестная команда' });
+
   } catch (error) {
-    console.error('[ADMIN] Back to list error:', error);
-    await ctx.reply('❌ Ошибка при загрузке списка');
+    console.error(`[CALLBACK] Error processing ${data}:`, error);
+    try {
+      await ctx.answerCallbackQuery({ text: '❌ Ошибка', show_alert: true });
+    } catch {
+      // Ignore if already answered
+    }
   }
 });
 
@@ -1289,199 +1337,6 @@ bot.on('message:contact', async (ctx) => {
     await ctx.reply('❌ Произошла ошибка при сохранении номера. Попробуйте позже.');
   }
 });
-
-// ============================================
-// CALLBACK QUERY HANDLERS (Inline Button Actions)
-// ============================================
-
-// Handle confirm booking button (from booking notification message)
-bot.callbackQuery(/^confirm_/, async (ctx) => {
-  const callbackData = ctx.callbackQuery.data || '';
-  const bookingId = callbackData.replace('confirm_', '');
-
-  console.log(`[FORUM BOT] Confirm callback:`, { callbackData, bookingId });
-
-  if (!bookingId) {
-    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
-    return;
-  }
-
-  // Answer callback immediately to stop loading indicator
-  await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
-
-  const supabase = getSupabaseAdmin();
-
-  try {
-    // Update booking status
-    const { data: booking, error } = await supabase
-      .from('bookings')
-      .update({ status: 'confirmed' })
-      .eq('id', bookingId)
-      .select('id')
-      .single();
-
-    if (error || !booking) {
-      console.error('[FORUM BOT] Error confirming booking:', error);
-      await ctx.reply('❌ Ошибка: заказ не найден');
-      return;
-    }
-
-    // Edit message to remove buttons and add confirmation status
-    const originalText = ctx.callbackQuery.message?.text || 'Заказ';
-
-    try {
-      await ctx.editMessageText(
-        originalText + '\n\n✅ ЗАКАЗ ПОДТВЕРЖДЁН',
-        { reply_markup: undefined }
-      );
-    } catch (editError) {
-      console.log('[FORUM BOT] Could not edit message, sending new one');
-      await ctx.reply('✅ Заказ подтверждён!', {
-        message_thread_id: ctx.callbackQuery.message?.message_thread_id,
-      });
-    }
-
-    console.log(`[FORUM BOT] Booking ${bookingId} confirmed`);
-  } catch (error) {
-    console.error('[FORUM BOT] Confirm callback error:', error);
-    await ctx.reply('❌ Ошибка при подтверждении заказа');
-  }
-});
-
-// Handle reject booking button (from booking notification message)
-bot.callbackQuery(/^reject_/, async (ctx) => {
-  const callbackData = ctx.callbackQuery.data || '';
-  const bookingId = callbackData.replace('reject_', '');
-
-  console.log(`[FORUM BOT] Reject callback:`, { callbackData, bookingId });
-
-  if (!bookingId) {
-    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
-    return;
-  }
-
-  // Answer callback immediately to stop loading indicator
-  await ctx.answerCallbackQuery({ text: '⏳ Отклоняем...' });
-
-  const supabase = getSupabaseAdmin();
-
-  try {
-    // Update booking status
-    const { data: booking, error } = await supabase
-      .from('bookings')
-      .update({ status: 'rejected' })
-      .eq('id', bookingId)
-      .select('id')
-      .single();
-
-    if (error || !booking) {
-      console.error('[FORUM BOT] Error rejecting booking:', error);
-      await ctx.reply('❌ Ошибка: заказ не найден');
-      return;
-    }
-
-    // Edit message to remove buttons
-    const originalText = ctx.callbackQuery.message?.text || 'Заказ';
-
-    try {
-      await ctx.editMessageText(
-        originalText + '\n\n❌ ЗАКАЗ ОТКЛОНЁН',
-        { reply_markup: undefined }
-      );
-    } catch (editError) {
-      console.log('[FORUM BOT] Could not edit message, sending new one');
-      await ctx.reply('❌ Заказ отклонён', {
-        message_thread_id: ctx.callbackQuery.message?.message_thread_id,
-      });
-    }
-
-    console.log(`[FORUM BOT] Booking ${bookingId} rejected`);
-  } catch (error) {
-    console.error('[FORUM BOT] Reject callback error:', error);
-    await ctx.reply('❌ Ошибка при отклонении заказа');
-  }
-});
-
-// Handle contact button (from booking notification message)
-bot.callbackQuery(/^contact_/, async (ctx) => {
-  const callbackData = ctx.callbackQuery.data || '';
-  const bookingId = callbackData.replace('contact_', '');
-  const threadId = ctx.callbackQuery.message?.message_thread_id;
-
-  console.log(`[FORUM BOT] Contact callback:`, { callbackData, bookingId });
-
-  if (!bookingId) {
-    await ctx.answerCallbackQuery({ text: '❌ ID не найден', show_alert: true });
-    return;
-  }
-
-  // Answer callback immediately
-  await ctx.answerCallbackQuery({ text: '📞 Загружаем контакт...' });
-
-  const supabase = getSupabaseAdmin();
-
-  try {
-    // Get booking with profile info
-    const { data: booking, error } = await supabase
-      .from('bookings')
-      .select(`
-        id,
-        user_id,
-        profiles:user_id (
-          full_name,
-          phone
-        )
-      `)
-      .eq('id', bookingId)
-      .single();
-
-    if (error || !booking) {
-      console.error('[FORUM BOT] Error fetching booking for contact:', error);
-      await ctx.reply('❌ Заказ не найден', { message_thread_id: threadId });
-      return;
-    }
-
-    // profiles comes as an object from the join (single relation)
-    const profile = booking.profiles as unknown as { full_name: string; phone: string } | null;
-    const clientName = profile?.full_name || 'Клиент';
-    const clientPhone = profile?.phone || 'Не указан';
-
-    // Format phone as clickable link (HTML mode)
-    const phoneLink = clientPhone !== 'Не указан'
-      ? `<a href="tel:${clientPhone.replace(/\s/g, '')}">${clientPhone}</a>`
-      : clientPhone;
-
-    const contactMessage =
-      `📞 <b>Контакт клиента</b>\n\n` +
-      `👤 <b>Имя:</b> ${clientName}\n` +
-      `📱 <b>Телефон:</b> ${phoneLink}`;
-
-    // Send contact info in the same thread
-    await ctx.api.sendMessage(ctx.chat!.id, contactMessage, {
-      parse_mode: 'HTML',
-      message_thread_id: threadId,
-    });
-
-    console.log(`[FORUM BOT] Contact info sent for booking ${bookingId}`);
-  } catch (error) {
-    console.error('[FORUM BOT] Contact callback error:', error);
-    await ctx.reply('❌ Ошибка при получении контакта', { message_thread_id: threadId });
-  }
-});
-
-// ============================================
-// CATCH-ALL CALLBACK HANDLER (for debugging)
-// ============================================
-
-// This catches any callbacks that weren't handled by specific handlers
-bot.on('callback_query', async (ctx) => {
-  const data = ctx.callbackQuery.data || 'unknown';
-  console.warn(`[CALLBACK] Unhandled callback query: ${data}`);
-
-  // Still answer to stop the loading indicator
-  await ctx.answerCallbackQuery({ text: '⚠️ Неизвестная команда' });
-});
-
 // ============================================
 // GENERAL MESSAGE HANDLER (must be AFTER specific handlers)
 // ============================================
