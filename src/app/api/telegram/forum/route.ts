@@ -642,6 +642,141 @@ bot.on('message:contact', async (ctx) => {
 });
 
 // ============================================
+// CALLBACK QUERY HANDLERS (Inline Button Actions)
+// ============================================
+
+// Handle confirm booking button
+bot.callbackQuery(/^confirm_(.+)$/, async (ctx) => {
+  const bookingId = ctx.match[1];
+  const supabase = getSupabaseAdmin();
+
+  console.log(`[FORUM BOT] Confirm callback for booking: ${bookingId}`);
+
+  try {
+    // Update booking status
+    const { data: booking, error } = await supabase
+      .from('bookings')
+      .update({ status: 'confirmed' })
+      .eq('id', bookingId)
+      .select('id')
+      .single();
+
+    if (error || !booking) {
+      console.error('[FORUM BOT] Error confirming booking:', error);
+      await ctx.answerCallbackQuery({ text: '❌ Ошибка: заказ не найден', show_alert: true });
+      return;
+    }
+
+    // Edit message to remove buttons and add confirmation
+    const originalText = ctx.callbackQuery.message?.text || '';
+    const newText = originalText + '\n\n✅ *ЗАКАЗ ПОДТВЕРЖДЁН*';
+
+    await ctx.editMessageText(newText, { parse_mode: 'MarkdownV2' });
+    await ctx.answerCallbackQuery({ text: '✅ Заказ подтверждён!' });
+
+    console.log(`[FORUM BOT] Booking ${bookingId} confirmed`);
+  } catch (error) {
+    console.error('[FORUM BOT] Confirm callback error:', error);
+    await ctx.answerCallbackQuery({ text: '❌ Ошибка при подтверждении', show_alert: true });
+  }
+});
+
+// Handle reject booking button
+bot.callbackQuery(/^reject_(.+)$/, async (ctx) => {
+  const bookingId = ctx.match[1];
+  const supabase = getSupabaseAdmin();
+
+  console.log(`[FORUM BOT] Reject callback for booking: ${bookingId}`);
+
+  try {
+    // Update booking status
+    const { data: booking, error } = await supabase
+      .from('bookings')
+      .update({ status: 'rejected' })
+      .eq('id', bookingId)
+      .select('id')
+      .single();
+
+    if (error || !booking) {
+      console.error('[FORUM BOT] Error rejecting booking:', error);
+      await ctx.answerCallbackQuery({ text: '❌ Ошибка: заказ не найден', show_alert: true });
+      return;
+    }
+
+    // Edit message to remove buttons and add rejection
+    const originalText = ctx.callbackQuery.message?.text || '';
+    const newText = originalText + '\n\n❌ *ЗАКАЗ ОТКЛОНЁН*';
+
+    await ctx.editMessageText(newText, { parse_mode: 'MarkdownV2' });
+    await ctx.answerCallbackQuery({ text: '❌ Заказ отклонён' });
+
+    console.log(`[FORUM BOT] Booking ${bookingId} rejected`);
+  } catch (error) {
+    console.error('[FORUM BOT] Reject callback error:', error);
+    await ctx.answerCallbackQuery({ text: '❌ Ошибка при отклонении', show_alert: true });
+  }
+});
+
+// Handle contact button
+bot.callbackQuery(/^contact_(.+)$/, async (ctx) => {
+  const bookingId = ctx.match[1];
+  const supabase = getSupabaseAdmin();
+  const threadId = ctx.callbackQuery.message?.message_thread_id;
+
+  console.log(`[FORUM BOT] Contact callback for booking: ${bookingId}`);
+
+  try {
+    // Get booking with profile info
+    const { data: booking, error } = await supabase
+      .from('bookings')
+      .select(`
+        id,
+        user_id,
+        profiles:user_id (
+          full_name,
+          phone
+        )
+      `)
+      .eq('id', bookingId)
+      .single();
+
+    if (error || !booking) {
+      console.error('[FORUM BOT] Error fetching booking for contact:', error);
+      await ctx.answerCallbackQuery({ text: '❌ Заказ не найден', show_alert: true });
+      return;
+    }
+
+    // profiles comes as an object from the join (single relation)
+    const profile = booking.profiles as unknown as { full_name: string; phone: string } | null;
+    const clientName = profile?.full_name || 'Клиент';
+    const clientPhone = profile?.phone || 'Не указан';
+
+    // Format phone as clickable link (HTML mode)
+    const phoneLink = clientPhone !== 'Не указан'
+      ? `<a href="tel:${clientPhone.replace(/\s/g, '')}">${clientPhone}</a>`
+      : clientPhone;
+
+    const contactMessage =
+      `📞 <b>Контакт клиента</b>\n\n` +
+      `👤 <b>Имя:</b> ${clientName}\n` +
+      `📱 <b>Телефон:</b> ${phoneLink}`;
+
+    // Send contact info in the same thread
+    await ctx.api.sendMessage(ctx.chat!.id, contactMessage, {
+      parse_mode: 'HTML',
+      message_thread_id: threadId,
+    });
+
+    await ctx.answerCallbackQuery({ text: '📞 Контакт отправлен' });
+
+    console.log(`[FORUM BOT] Contact info sent for booking ${bookingId}`);
+  } catch (error) {
+    console.error('[FORUM BOT] Contact callback error:', error);
+    await ctx.answerCallbackQuery({ text: '❌ Ошибка при получении контакта', show_alert: true });
+  }
+});
+
+// ============================================
 // GENERAL MESSAGE HANDLER (must be AFTER specific handlers)
 // ============================================
 
