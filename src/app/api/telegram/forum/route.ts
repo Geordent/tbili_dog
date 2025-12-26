@@ -608,9 +608,12 @@ bot.command('admin', async (ctx) => {
     return;
   }
 
-  console.log(`[ADMIN] /admin command in admin group, thread: ${threadId}`);
+  console.log(`[ADMIN] /admin command in admin group, sending to control thread: ${threadId}`);
 
-  await ctx.reply(
+  // IMPORTANT: Use bot.api.sendMessage with explicit ADMIN_GROUP_ID + threadId
+  // This ensures menu ALWAYS appears in control thread, not where command was sent
+  await bot.api.sendMessage(
+    ADMIN_GROUP_ID,
     '🛠 *Панель администратора*\n\n' +
     'Выберите действие из меню ниже:',
     {
@@ -635,7 +638,7 @@ bot.hears(ADMIN_BTN_BOOKINGS, async (ctx) => {
 
   if (!isAdminGroup(chatId)) return;
 
-  console.log(`[ADMIN] Bookings management requested, thread: ${threadId}`);
+  console.log(`[ADMIN] Bookings management requested, sending to thread: ${threadId}`);
 
   const supabase = getSupabaseAdmin();
 
@@ -659,14 +662,14 @@ bot.hears(ADMIN_BTN_BOOKINGS, async (ctx) => {
 
     if (error) {
       console.error('[ADMIN] Error fetching bookings:', error);
-      await ctx.reply('❌ Ошибка при загрузке бронирований', {
+      await bot.api.sendMessage(ADMIN_GROUP_ID, '❌ Ошибка при загрузке бронирований', {
         message_thread_id: threadId,
       });
       return;
     }
 
     if (!bookings || bookings.length === 0) {
-      await ctx.reply('📭 Нет активных бронирований', {
+      await bot.api.sendMessage(ADMIN_GROUP_ID, '📭 Нет активных бронирований', {
         message_thread_id: threadId,
       });
       return;
@@ -687,14 +690,14 @@ bot.hears(ADMIN_BTN_BOOKINGS, async (ctx) => {
       }];
     });
 
-    await ctx.reply('📋 *Активные бронирования:*', {
+    await bot.api.sendMessage(ADMIN_GROUP_ID, '📋 *Активные бронирования:*', {
       parse_mode: 'MarkdownV2',
       message_thread_id: threadId,
       reply_markup: { inline_keyboard: buttons },
     });
   } catch (error) {
     console.error('[ADMIN] Bookings error:', error);
-    await ctx.reply('❌ Ошибка при загрузке', {
+    await bot.api.sendMessage(ADMIN_GROUP_ID, '❌ Ошибка при загрузке', {
       message_thread_id: threadId,
     });
   }
@@ -707,7 +710,7 @@ bot.hears(ADMIN_BTN_STATS, async (ctx) => {
 
   if (!isAdminGroup(chatId)) return;
 
-  console.log(`[ADMIN] Statistics requested, thread: ${threadId}`);
+  console.log(`[ADMIN] Statistics requested, sending to thread: ${threadId}`);
 
   const supabase = getSupabaseAdmin();
 
@@ -766,13 +769,15 @@ bot.hears(ADMIN_BTN_STATS, async (ctx) => {
       `💰 Выручка: *${revenue} GEL*\n` +
       `📈 Загрузка: *${loadFactor}%* \\(${fullDays} полных дней\\)`;
 
-    await ctx.reply(statsMessage, {
+    await bot.api.sendMessage(ADMIN_GROUP_ID, statsMessage, {
       parse_mode: 'MarkdownV2',
       message_thread_id: threadId,
     });
   } catch (error) {
     console.error('[ADMIN] Stats error:', error);
-    await ctx.reply('❌ Ошибка при расчете статистики');
+    await bot.api.sendMessage(ADMIN_GROUP_ID, '❌ Ошибка при расчете статистики', {
+      message_thread_id: threadId,
+    });
   }
 });
 
@@ -783,7 +788,7 @@ bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
 
   if (!isAdminGroup(chatId)) return;
 
-  console.log(`[ADMIN] Excel export requested, thread: ${threadId}`);
+  console.log(`[ADMIN] Excel export requested, sending to thread: ${threadId}`);
 
   const supabase = getSupabaseAdmin();
 
@@ -806,7 +811,7 @@ bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
       .order('created_at', { ascending: false });
 
     if (!bookings || bookings.length === 0) {
-      await ctx.reply('📭 Нет данных для экспорта', { message_thread_id: threadId });
+      await bot.api.sendMessage(ADMIN_GROUP_ID, '📭 Нет данных для экспорта', { message_thread_id: threadId });
       return;
     }
 
@@ -911,7 +916,8 @@ bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
     // Send document
     const fileName = `TbiliDog_Report_${format(now, 'yyyy-MM-dd')}.xlsx`;
 
-    await ctx.replyWithDocument(
+    await bot.api.sendDocument(
+      ADMIN_GROUP_ID,
       new InputFile(Buffer.from(buffer), fileName),
       {
         caption: `📊 Отчет за ${format(now, 'dd.MM.yyyy')}`,
@@ -922,7 +928,9 @@ bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
     console.log(`[ADMIN] Excel report sent: ${fileName}`);
   } catch (error) {
     console.error('[ADMIN] Export error:', error);
-    await ctx.reply('❌ Ошибка при генерации отчета');
+    await bot.api.sendMessage(ADMIN_GROUP_ID, '❌ Ошибка при генерации отчета', {
+      message_thread_id: threadId,
+    });
   }
 });
 
