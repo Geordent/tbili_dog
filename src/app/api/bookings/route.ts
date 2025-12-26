@@ -179,6 +179,33 @@ async function sendTelegramNotification(
 }
 
 /**
+ * Find user's Telegram thread by profile_id (primary method - deep linking)
+ */
+async function findTelegramThreadByProfileId(
+  supabase: ReturnType<typeof getAdminClient>,
+  profileId: string
+): Promise<number | null> {
+  try {
+    const { data, error } = await supabase
+      .from('telegram_threads')
+      .select('thread_id')
+      .eq('profile_id', profileId)
+      .single();
+
+    if (error || !data) {
+      console.log('[BOOKING] No telegram thread found for profile:', profileId);
+      return null;
+    }
+
+    console.log('[BOOKING] Found thread by profile_id:', data.thread_id);
+    return data.thread_id;
+  } catch (error) {
+    console.error('[BOOKING] Error finding telegram thread by profile:', error);
+    return null;
+  }
+}
+
+/**
  * Normalize phone number - keep only digits
  * Examples: "+7 (999) 123-45-67" -> "79991234567"
  */
@@ -187,7 +214,7 @@ function normalizePhone(phone: string): string {
 }
 
 /**
- * Find user's Telegram thread by phone number
+ * Find user's Telegram thread by phone number (fallback method)
  */
 async function findTelegramThreadByPhone(
   supabase: ReturnType<typeof getAdminClient>,
@@ -223,7 +250,7 @@ async function findTelegramThreadByPhone(
 
         // Match if last 9 digits are the same
         if (phoneLastDigits === threadLastDigits) {
-          console.log('[BOOKING] Found matching thread:', thread.thread_id, 'for phone:', phone);
+          console.log('[BOOKING] Found matching thread by phone:', thread.thread_id);
           return thread.thread_id;
         }
       }
@@ -425,8 +452,16 @@ export async function POST(request: NextRequest) {
     );
     const keyboard = getInlineKeyboard(booking.id);
 
-    // Try to find user's Telegram thread by phone
-    const userThreadId = await findTelegramThreadByPhone(supabaseAdmin, data.phone);
+    // Try to find user's Telegram thread
+    // Priority: 1) By profile_id (deep linking), 2) By phone (legacy)
+    let userThreadId = await findTelegramThreadByProfileId(supabaseAdmin, profileId);
+
+    if (!userThreadId) {
+      // Fallback to phone-based lookup
+      userThreadId = await findTelegramThreadByPhone(supabaseAdmin, data.phone);
+    }
+
+    console.log('[BOOKING] Sending notification to thread:', userThreadId || 'general');
 
     const telegramResult = await sendTelegramNotification({
       text: message,

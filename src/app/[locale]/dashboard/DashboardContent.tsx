@@ -30,6 +30,8 @@ import {
   ImageIcon,
   Menu,
   Home,
+  MessageCircle,
+  ExternalLink,
 } from 'lucide-react';
 import Image from 'next/image';
 import type { User as AuthUser } from '@supabase/supabase-js';
@@ -672,6 +674,34 @@ export default function DashboardContent({
                   <div>
                     <p className="text-sm text-gray-500">Email</p>
                     <p className="font-medium text-gray-900">{user.email}</p>
+                  </div>
+                </div>
+
+                {/* Telegram Connection */}
+                <div className={`flex items-center gap-4 p-4 rounded-xl ${
+                  profile?.telegram_user_id
+                    ? 'bg-blue-50 border border-blue-100'
+                    : 'bg-gradient-to-r from-blue-50 to-cyan-50 border border-blue-100'
+                }`}>
+                  <MessageCircle className={`w-5 h-5 ${profile?.telegram_user_id ? 'text-blue-500' : 'text-blue-400'}`} />
+                  <div className="flex-1">
+                    <p className="text-sm text-gray-500">{t('dashboard.telegramNotifications')}</p>
+                    {profile?.telegram_user_id ? (
+                      <p className="font-medium text-blue-600 flex items-center gap-1">
+                        <CheckCircle2 className="w-4 h-4" />
+                        {t('dashboard.telegramConnected')}
+                      </p>
+                    ) : (
+                      <a
+                        href={`https://t.me/${process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || 'TbiliDogBot'}?start=${user.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 font-medium mt-0.5"
+                      >
+                        {t('dashboard.connectTelegram')}
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>

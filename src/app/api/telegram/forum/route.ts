@@ -413,25 +413,127 @@ const bot = new Bot(BOT_TOKEN);
 // COMMAND HANDLERS (must be registered BEFORE general message handler)
 // ============================================
 
-// Handle /start command
+// UUID validation regex
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Handle /start command with deep linking support
 bot.command('start', async (ctx) => {
   if (ctx.chat.type !== 'private') return;
 
-  console.log(`[FORUM BOT] /start command from user ${ctx.from?.id}`);
+  const telegramUserId = ctx.from?.id;
+  const telegramUsername = ctx.from?.username;
+  const firstName = ctx.from?.first_name || 'User';
+  const lastName = ctx.from?.last_name;
 
+  // Get payload from /start command (e.g., /start abc-123-uuid)
+  const payload = ctx.match?.toString().trim();
+
+  console.log(`[FORUM BOT] /start command from user ${telegramUserId}, payload: ${payload || 'none'}`);
+
+  const supabase = getSupabaseAdmin();
+
+  // ============================================
+  // DEEP LINKING: Link website account with Telegram
+  // ============================================
+  if (payload && UUID_REGEX.test(payload)) {
+    const websiteUserId = payload; // This is auth_user_id from Supabase
+
+    console.log(`[FORUM BOT] Deep link detected, linking user ${telegramUserId} to website user ${websiteUserId}`);
+
+    try {
+      // Find profile by auth_user_id
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('id, full_name')
+        .eq('auth_user_id', websiteUserId)
+        .single();
+
+      if (profileError || !profile) {
+        console.error('[FORUM BOT] Profile not found for auth_user_id:', websiteUserId);
+        await ctx.reply(
+          '❌ Аккаунт не найден. Убедитесь, что вы зарегистрированы на сайте и попробуйте снова.',
+          { reply_markup: { remove_keyboard: true } }
+        );
+        return;
+      }
+
+      // Update profile with telegram_user_id
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({
+          telegram_user_id: telegramUserId,
+          telegram_username: telegramUsername || null,
+        })
+        .eq('id', profile.id);
+
+      if (updateError) {
+        console.error('[FORUM BOT] Error updating profile:', updateError);
+        await ctx.reply('❌ Ошибка при связывании аккаунтов. Попробуйте позже.');
+        return;
+      }
+
+      // Create or update telegram_threads entry
+      const { threadId } = await getOrCreateThread(
+        bot,
+        supabase,
+        telegramUserId!,
+        firstName,
+        lastName,
+        telegramUsername
+      );
+
+      // Update telegram_threads with profile link
+      await supabase
+        .from('telegram_threads')
+        .update({
+          profile_id: profile.id,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('telegram_user_id', telegramUserId);
+
+      console.log(`[FORUM BOT] Successfully linked user ${telegramUserId} to profile ${profile.id}`);
+
+      // Success message
+      await ctx.reply(
+        `✅ *Уведомления подключены\\!*\n\n` +
+        `Привет, ${escapeMarkdown(profile.full_name || firstName)}\\!\n\n` +
+        `Теперь вы будете получать уведомления о бронированиях прямо сюда\\.\n\n` +
+        `📝 Также вы можете написать нам любой вопрос — мы ответим в ближайшее время\\.`,
+        {
+          parse_mode: 'MarkdownV2',
+          reply_markup: { remove_keyboard: true },
+        }
+      );
+
+      // Notify in forum topic
+      await bot.api.sendMessage(
+        ADMIN_GROUP_ID,
+        `🔗 Пользователь связал аккаунт с сайтом\\!\n` +
+        `👤 ${escapeMarkdown(profile.full_name || firstName)}`,
+        {
+          message_thread_id: threadId,
+          parse_mode: 'MarkdownV2',
+        }
+      );
+
+      return;
+    } catch (error) {
+      console.error('[FORUM BOT] Deep linking error:', error);
+      await ctx.reply('❌ Произошла ошибка. Попробуйте позже.');
+      return;
+    }
+  }
+
+  // ============================================
+  // REGULAR /start (no payload)
+  // ============================================
   await ctx.reply(
     '👋 Привет! Я бот поддержки TbiliDog.\n\n' +
     '📝 Напишите ваш вопрос, и мы ответим вам в ближайшее время.\n\n' +
-    '📱 Чтобы получать уведомления о бронированиях прямо сюда, поделитесь номером телефона кнопкой ниже.\n\n' +
+    '💡 Чтобы получать уведомления о бронированиях, подключите Telegram в личном кабинете на сайте.\n\n' +
     '🐕 Для бронирования посетите наш сайт: tbilidog.vercel.app',
     {
-      reply_markup: {
-        keyboard: [
-          [{ text: '📱 Поделиться номером телефона', request_contact: true }],
-        ],
-        resize_keyboard: true,
-        one_time_keyboard: true,
-      },
+      reply_markup: { remove_keyboard: true },
     }
   );
 });

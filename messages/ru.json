@@ -147,6 +147,9 @@
     "addPhone": "Добавить телефон",
     "petPhoto": "Фото питомца",
     "uploadPhoto": "Загрузить фото",
+    "telegramNotifications": "Уведомления Telegram",
+    "connectTelegram": "Подключить Telegram →",
+    "telegramConnected": "Подключено",
     "bookingStatus": {
       "pending": "Ожидает подтверждения",
       "confirmed": "Подтверждено",

@@ -33,6 +33,7 @@ export interface Database {
           phone: string;
           language_pref: LanguageCode;
           telegram_username: string | null;
+          telegram_user_id: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -43,6 +44,7 @@ export interface Database {
           phone: string;
           language_pref?: LanguageCode;
           telegram_username?: string | null;
+          telegram_user_id?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -53,6 +55,7 @@ export interface Database {
           phone?: string;
           language_pref?: LanguageCode;
           telegram_username?: string | null;
+          telegram_user_id?: number | null;
           updated_at?: string;
         };
       };

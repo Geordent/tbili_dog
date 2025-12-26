@@ -147,6 +147,9 @@
     "addPhone": "ტელეფონის დამატება",
     "petPhoto": "ცუგის ფოტო",
     "uploadPhoto": "ფოტოს ატვირთვა",
+    "telegramNotifications": "Telegram შეტყობინებები",
+    "connectTelegram": "Telegram-ის დაკავშირება →",
+    "telegramConnected": "დაკავშირებულია",
     "bookingStatus": {
       "pending": "მოლოდინში",
       "confirmed": "დადასტურებული",

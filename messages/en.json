@@ -147,6 +147,9 @@
     "addPhone": "Add phone number",
     "petPhoto": "Pet photo",
     "uploadPhoto": "Upload photo",
+    "telegramNotifications": "Telegram Notifications",
+    "connectTelegram": "Connect Telegram →",
+    "telegramConnected": "Connected",
     "bookingStatus": {
       "pending": "Pending",
       "confirmed": "Confirmed",
