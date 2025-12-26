@@ -26,6 +26,10 @@ const ADMIN_GROUP_ID_RAW = process.env.TELEGRAM_ADMIN_GROUP_ID || '';
 // Parse and normalize the group ID (handle potential spaces, ensure it's a number)
 const ADMIN_GROUP_ID = parseInt(ADMIN_GROUP_ID_RAW.trim(), 10);
 
+// Admin control thread ID (for "Управление" topic)
+// Set this to the thread_id of your control topic, or 0 to use current thread
+const ADMIN_CONTROL_THREAD_ID = parseInt(process.env.TELEGRAM_ADMIN_CONTROL_THREAD_ID || '0', 10);
+
 // Extract bot's own ID from token (format: "123456789:ABC...")
 const BOT_ID = BOT_TOKEN ? parseInt(BOT_TOKEN.split(':')[0], 10) : 0;
 
@@ -36,7 +40,19 @@ if (!BOT_TOKEN) {
 if (!ADMIN_GROUP_ID_RAW || isNaN(ADMIN_GROUP_ID)) {
   console.error('[FORUM BOT] TELEGRAM_ADMIN_GROUP_ID is not set or invalid:', ADMIN_GROUP_ID_RAW);
 } else {
-  console.log('[FORUM BOT] Configured for group ID:', ADMIN_GROUP_ID, 'Bot ID:', BOT_ID);
+  console.log('[FORUM BOT] Configured for group ID:', ADMIN_GROUP_ID, 'Bot ID:', BOT_ID, 'Control thread:', ADMIN_CONTROL_THREAD_ID || 'auto');
+}
+
+/**
+ * Get admin thread ID - use configured thread or fallback to message context
+ */
+function getAdminThreadId(messageThreadId?: number): number | undefined {
+  // Prefer configured control thread
+  if (ADMIN_CONTROL_THREAD_ID && ADMIN_CONTROL_THREAD_ID !== 0) {
+    return ADMIN_CONTROL_THREAD_ID;
+  }
+  // Fallback to current message thread
+  return messageThreadId;
 }
 
 // ============================================
@@ -419,6 +435,28 @@ async function forwardToUser(
 const bot = new Bot(BOT_TOKEN);
 
 // ============================================
+// DEBUG MIDDLEWARE - Log all callback queries
+// ============================================
+bot.on('callback_query:data', async (ctx, next) => {
+  const data = ctx.callbackQuery.data;
+  const chatId = ctx.callbackQuery.message?.chat.id;
+  const threadId = ctx.callbackQuery.message?.message_thread_id;
+
+  console.log(`[CALLBACK DEBUG] Received callback_query:`, {
+    data,
+    chatId,
+    threadId,
+    from: ctx.from?.id,
+    messageId: ctx.callbackQuery.message?.message_id,
+  });
+
+  // Continue to specific handlers
+  await next();
+
+  console.log(`[CALLBACK DEBUG] Handler completed for: ${data}`);
+});
+
+// ============================================
 // COMMAND HANDLERS (must be registered BEFORE general message handler)
 // ============================================
 
@@ -584,6 +622,8 @@ function isAdminGroup(chatId: number): boolean {
 // Handle /admin command - show reply keyboard
 bot.command('admin', async (ctx) => {
   const chatId = ctx.chat.id;
+  const messageThreadId = ctx.message?.message_thread_id;
+  const threadId = getAdminThreadId(messageThreadId);
 
   // Only work in admin group
   if (!isAdminGroup(chatId)) {
@@ -591,13 +631,14 @@ bot.command('admin', async (ctx) => {
     return;
   }
 
-  console.log(`[ADMIN] /admin command in admin group`);
+  console.log(`[ADMIN] /admin command in admin group, thread: ${threadId}`);
 
   await ctx.reply(
     '🛠 *Панель администратора*\n\n' +
     'Выберите действие из меню ниже:',
     {
       parse_mode: 'MarkdownV2',
+      message_thread_id: threadId,
       reply_markup: {
         keyboard: [
           [{ text: ADMIN_BTN_BOOKINGS }],
@@ -613,11 +654,12 @@ bot.command('admin', async (ctx) => {
 // Handle admin text buttons (Reply Keyboard)
 bot.hears(ADMIN_BTN_BOOKINGS, async (ctx) => {
   const chatId = ctx.chat.id;
-  const threadId = ctx.message?.message_thread_id;
+  const messageThreadId = ctx.message?.message_thread_id;
+  const threadId = getAdminThreadId(messageThreadId);
 
   if (!isAdminGroup(chatId)) return;
 
-  console.log(`[ADMIN] Bookings management requested`);
+  console.log(`[ADMIN] Bookings management requested, thread: ${threadId}`);
 
   const supabase = getSupabaseAdmin();
 
@@ -641,7 +683,9 @@ bot.hears(ADMIN_BTN_BOOKINGS, async (ctx) => {
 
     if (error) {
       console.error('[ADMIN] Error fetching bookings:', error);
-      await ctx.reply('❌ Ошибка при загрузке бронирований');
+      await ctx.reply('❌ Ошибка при загрузке бронирований', {
+        message_thread_id: threadId,
+      });
       return;
     }
 
@@ -674,18 +718,21 @@ bot.hears(ADMIN_BTN_BOOKINGS, async (ctx) => {
     });
   } catch (error) {
     console.error('[ADMIN] Bookings error:', error);
-    await ctx.reply('❌ Ошибка при загрузке');
+    await ctx.reply('❌ Ошибка при загрузке', {
+      message_thread_id: threadId,
+    });
   }
 });
 
 // Handle statistics button
 bot.hears(ADMIN_BTN_STATS, async (ctx) => {
   const chatId = ctx.chat.id;
-  const threadId = ctx.message?.message_thread_id;
+  const messageThreadId = ctx.message?.message_thread_id;
+  const threadId = getAdminThreadId(messageThreadId);
 
   if (!isAdminGroup(chatId)) return;
 
-  console.log(`[ADMIN] Statistics requested`);
+  console.log(`[ADMIN] Statistics requested, thread: ${threadId}`);
 
   const supabase = getSupabaseAdmin();
 
@@ -757,11 +804,12 @@ bot.hears(ADMIN_BTN_STATS, async (ctx) => {
 // Handle export button
 bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
   const chatId = ctx.chat.id;
-  const threadId = ctx.message?.message_thread_id;
+  const messageThreadId = ctx.message?.message_thread_id;
+  const threadId = getAdminThreadId(messageThreadId);
 
   if (!isAdminGroup(chatId)) return;
 
-  console.log(`[ADMIN] Excel export requested`);
+  console.log(`[ADMIN] Excel export requested, thread: ${threadId}`);
 
   const supabase = getSupabaseAdmin();
 
@@ -911,9 +959,13 @@ bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
 // Handle booking details view
 bot.callbackQuery(/^adm_book_(.+)$/, async (ctx) => {
   const bookingId = ctx.match[1];
-  const supabase = getSupabaseAdmin();
 
   console.log(`[ADMIN] Viewing booking: ${bookingId}`);
+
+  // Answer callback immediately to stop loading
+  await ctx.answerCallbackQuery({ text: '📋 Загрузка...' });
+
+  const supabase = getSupabaseAdmin();
 
   try {
     const { data: booking, error } = await supabase
@@ -933,7 +985,8 @@ bot.callbackQuery(/^adm_book_(.+)$/, async (ctx) => {
       .single();
 
     if (error || !booking) {
-      await ctx.answerCallbackQuery({ text: '❌ Бронь не найдена', show_alert: true });
+      console.error('[ADMIN] Booking not found:', error);
+      await ctx.reply('❌ Бронь не найдена');
       return;
     }
 
@@ -972,20 +1025,22 @@ bot.callbackQuery(/^adm_book_(.+)$/, async (ctx) => {
       parse_mode: 'MarkdownV2',
       reply_markup: { inline_keyboard: buttons },
     });
-
-    await ctx.answerCallbackQuery();
   } catch (error) {
     console.error('[ADMIN] View booking error:', error);
-    await ctx.answerCallbackQuery({ text: '❌ Ошибка', show_alert: true });
+    await ctx.reply('❌ Ошибка при загрузке брони');
   }
 });
 
 // Handle cancel booking from admin panel
 bot.callbackQuery(/^adm_cancel_(.+)$/, async (ctx) => {
   const bookingId = ctx.match[1];
-  const supabase = getSupabaseAdmin();
 
   console.log(`[ADMIN] Cancelling booking: ${bookingId}`);
+
+  // Answer callback immediately
+  await ctx.answerCallbackQuery({ text: '⏳ Отменяем...' });
+
+  const supabase = getSupabaseAdmin();
 
   try {
     const { error } = await supabase
@@ -994,7 +1049,7 @@ bot.callbackQuery(/^adm_cancel_(.+)$/, async (ctx) => {
       .eq('id', bookingId);
 
     if (error) {
-      await ctx.answerCallbackQuery({ text: '❌ Ошибка при отмене', show_alert: true });
+      await ctx.reply('❌ Ошибка при отмене брони');
       return;
     }
 
@@ -1008,17 +1063,20 @@ bot.callbackQuery(/^adm_cancel_(.+)$/, async (ctx) => {
       }
     );
 
-    await ctx.answerCallbackQuery({ text: '✅ Бронь отменена' });
-
     console.log(`[ADMIN] Booking ${bookingId} cancelled`);
   } catch (error) {
     console.error('[ADMIN] Cancel booking error:', error);
-    await ctx.answerCallbackQuery({ text: '❌ Ошибка', show_alert: true });
+    await ctx.reply('❌ Ошибка при отмене');
   }
 });
 
 // Handle back to list
 bot.callbackQuery('adm_back_list', async (ctx) => {
+  console.log('[ADMIN] Back to list requested');
+
+  // Answer callback immediately
+  await ctx.answerCallbackQuery({ text: '📋 Загрузка списка...' });
+
   const supabase = getSupabaseAdmin();
 
   try {
@@ -1039,7 +1097,6 @@ bot.callbackQuery('adm_back_list', async (ctx) => {
 
     if (!bookings || bookings.length === 0) {
       await ctx.editMessageText('📭 Нет активных бронирований');
-      await ctx.answerCallbackQuery();
       return;
     }
 
@@ -1061,11 +1118,9 @@ bot.callbackQuery('adm_back_list', async (ctx) => {
       parse_mode: 'MarkdownV2',
       reply_markup: { inline_keyboard: buttons },
     });
-
-    await ctx.answerCallbackQuery();
   } catch (error) {
     console.error('[ADMIN] Back to list error:', error);
-    await ctx.answerCallbackQuery({ text: '❌ Ошибка', show_alert: true });
+    await ctx.reply('❌ Ошибка при загрузке списка');
   }
 });
 
@@ -1159,9 +1214,13 @@ bot.on('message:contact', async (ctx) => {
 // Handle confirm booking button
 bot.callbackQuery(/^confirm_(.+)$/, async (ctx) => {
   const bookingId = ctx.match[1];
-  const supabase = getSupabaseAdmin();
 
   console.log(`[FORUM BOT] Confirm callback for booking: ${bookingId}`);
+
+  // Answer callback immediately to stop loading indicator
+  await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
+
+  const supabase = getSupabaseAdmin();
 
   try {
     // Update booking status
@@ -1174,30 +1233,46 @@ bot.callbackQuery(/^confirm_(.+)$/, async (ctx) => {
 
     if (error || !booking) {
       console.error('[FORUM BOT] Error confirming booking:', error);
-      await ctx.answerCallbackQuery({ text: '❌ Ошибка: заказ не найден', show_alert: true });
+      // Send error message in chat since callback already answered
+      await ctx.reply('❌ Ошибка: заказ не найден');
       return;
     }
 
-    // Edit message to remove buttons and add confirmation
-    const originalText = ctx.callbackQuery.message?.text || '';
-    const newText = originalText + '\n\n✅ *ЗАКАЗ ПОДТВЕРЖДЁН*';
+    // Edit message to remove buttons (reply_markup: undefined removes inline keyboard)
+    // Keep original text, just add status at the end without markdown parsing issues
+    const originalText = ctx.callbackQuery.message?.text || 'Заказ';
 
-    await ctx.editMessageText(newText, { parse_mode: 'MarkdownV2' });
-    await ctx.answerCallbackQuery({ text: '✅ Заказ подтверждён!' });
+    try {
+      // Try to edit message - remove buttons and add plain text status
+      await ctx.editMessageText(
+        originalText + '\n\n✅ ЗАКАЗ ПОДТВЕРЖДЁН',
+        { reply_markup: undefined }
+      );
+    } catch (editError) {
+      // If edit fails, just send a new message
+      console.log('[FORUM BOT] Could not edit message, sending new one');
+      await ctx.reply('✅ Заказ подтверждён!', {
+        message_thread_id: ctx.callbackQuery.message?.message_thread_id,
+      });
+    }
 
     console.log(`[FORUM BOT] Booking ${bookingId} confirmed`);
   } catch (error) {
     console.error('[FORUM BOT] Confirm callback error:', error);
-    await ctx.answerCallbackQuery({ text: '❌ Ошибка при подтверждении', show_alert: true });
+    await ctx.reply('❌ Ошибка при подтверждении заказа');
   }
 });
 
 // Handle reject booking button
 bot.callbackQuery(/^reject_(.+)$/, async (ctx) => {
   const bookingId = ctx.match[1];
-  const supabase = getSupabaseAdmin();
 
   console.log(`[FORUM BOT] Reject callback for booking: ${bookingId}`);
+
+  // Answer callback immediately to stop loading indicator
+  await ctx.answerCallbackQuery({ text: '⏳ Отклоняем...' });
+
+  const supabase = getSupabaseAdmin();
 
   try {
     // Update booking status
@@ -1210,31 +1285,43 @@ bot.callbackQuery(/^reject_(.+)$/, async (ctx) => {
 
     if (error || !booking) {
       console.error('[FORUM BOT] Error rejecting booking:', error);
-      await ctx.answerCallbackQuery({ text: '❌ Ошибка: заказ не найден', show_alert: true });
+      await ctx.reply('❌ Ошибка: заказ не найден');
       return;
     }
 
-    // Edit message to remove buttons and add rejection
-    const originalText = ctx.callbackQuery.message?.text || '';
-    const newText = originalText + '\n\n❌ *ЗАКАЗ ОТКЛОНЁН*';
+    // Edit message to remove buttons
+    const originalText = ctx.callbackQuery.message?.text || 'Заказ';
 
-    await ctx.editMessageText(newText, { parse_mode: 'MarkdownV2' });
-    await ctx.answerCallbackQuery({ text: '❌ Заказ отклонён' });
+    try {
+      await ctx.editMessageText(
+        originalText + '\n\n❌ ЗАКАЗ ОТКЛОНЁН',
+        { reply_markup: undefined }
+      );
+    } catch (editError) {
+      console.log('[FORUM BOT] Could not edit message, sending new one');
+      await ctx.reply('❌ Заказ отклонён', {
+        message_thread_id: ctx.callbackQuery.message?.message_thread_id,
+      });
+    }
 
     console.log(`[FORUM BOT] Booking ${bookingId} rejected`);
   } catch (error) {
     console.error('[FORUM BOT] Reject callback error:', error);
-    await ctx.answerCallbackQuery({ text: '❌ Ошибка при отклонении', show_alert: true });
+    await ctx.reply('❌ Ошибка при отклонении заказа');
   }
 });
 
 // Handle contact button
 bot.callbackQuery(/^contact_(.+)$/, async (ctx) => {
   const bookingId = ctx.match[1];
-  const supabase = getSupabaseAdmin();
   const threadId = ctx.callbackQuery.message?.message_thread_id;
 
   console.log(`[FORUM BOT] Contact callback for booking: ${bookingId}`);
+
+  // Answer callback immediately
+  await ctx.answerCallbackQuery({ text: '📞 Загружаем контакт...' });
+
+  const supabase = getSupabaseAdmin();
 
   try {
     // Get booking with profile info
@@ -1253,7 +1340,7 @@ bot.callbackQuery(/^contact_(.+)$/, async (ctx) => {
 
     if (error || !booking) {
       console.error('[FORUM BOT] Error fetching booking for contact:', error);
-      await ctx.answerCallbackQuery({ text: '❌ Заказ не найден', show_alert: true });
+      await ctx.reply('❌ Заказ не найден', { message_thread_id: threadId });
       return;
     }
 
@@ -1278,13 +1365,24 @@ bot.callbackQuery(/^contact_(.+)$/, async (ctx) => {
       message_thread_id: threadId,
     });
 
-    await ctx.answerCallbackQuery({ text: '📞 Контакт отправлен' });
-
     console.log(`[FORUM BOT] Contact info sent for booking ${bookingId}`);
   } catch (error) {
     console.error('[FORUM BOT] Contact callback error:', error);
-    await ctx.answerCallbackQuery({ text: '❌ Ошибка при получении контакта', show_alert: true });
+    await ctx.reply('❌ Ошибка при получении контакта', { message_thread_id: threadId });
   }
+});
+
+// ============================================
+// CATCH-ALL CALLBACK HANDLER (for debugging)
+// ============================================
+
+// This catches any callbacks that weren't handled by specific handlers
+bot.on('callback_query', async (ctx) => {
+  const data = ctx.callbackQuery.data || 'unknown';
+  console.warn(`[CALLBACK] Unhandled callback query: ${data}`);
+
+  // Still answer to stop the loading indicator
+  await ctx.answerCallbackQuery({ text: '⚠️ Неизвестная команда' });
 });
 
 // ============================================
