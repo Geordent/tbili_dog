@@ -120,6 +120,54 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to save profile' }, { status: 500 });
     }
 
+    // ============================================
+    // SYNC PHONE TO TELEGRAM_THREADS
+    // Try to link profile with telegram thread by matching phone
+    // ============================================
+    if (profile && phone) {
+      const normalizedPhone = phone.replace(/\D/g, ''); // Keep only digits
+      const phoneLastDigits = normalizedPhone.slice(-9);
+
+      try {
+        // Find telegram_threads with matching phone (last 9 digits)
+        const { data: threads } = await supabase
+          .from('telegram_threads')
+          .select('telegram_user_id, phone')
+          .not('phone', 'is', null);
+
+        if (threads) {
+          for (const thread of threads) {
+            if (thread.phone) {
+              const threadPhone = thread.phone.replace(/\D/g, '');
+              if (threadPhone.slice(-9) === phoneLastDigits) {
+                // Found matching thread - link profile
+                await supabase
+                  .from('telegram_threads')
+                  .update({ profile_id: profile.id })
+                  .eq('telegram_user_id', thread.telegram_user_id);
+                console.log(`[PROFILE] Linked profile ${profile.id} to telegram thread`);
+                break;
+              }
+            }
+          }
+        }
+
+        // Also try to update telegram_threads if user's phone is there but profile not linked
+        // This handles the case where telegram_threads has phone but no profile_id
+        await supabase
+          .from('telegram_threads')
+          .update({
+            phone: normalizedPhone,
+            profile_id: profile.id
+          })
+          .eq('profile_id', profile.id);
+
+      } catch (syncError) {
+        // Don't fail the request if sync fails
+        console.error('[PROFILE] Telegram sync error:', syncError);
+      }
+    }
+
     return NextResponse.json({ profile });
   } catch (error) {
     console.error('Profile PUT error:', error);

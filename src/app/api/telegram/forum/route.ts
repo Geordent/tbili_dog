@@ -409,7 +409,141 @@ async function forwardToUser(
 
 const bot = new Bot(BOT_TOKEN);
 
-// Handle ALL messages
+// ============================================
+// COMMAND HANDLERS (must be registered BEFORE general message handler)
+// ============================================
+
+// Handle /start command
+bot.command('start', async (ctx) => {
+  if (ctx.chat.type !== 'private') return;
+
+  console.log(`[FORUM BOT] /start command from user ${ctx.from?.id}`);
+
+  await ctx.reply(
+    '👋 Привет! Я бот поддержки TbiliDog.\n\n' +
+    '📝 Напишите ваш вопрос, и мы ответим вам в ближайшее время.\n\n' +
+    '📱 Чтобы получать уведомления о бронированиях прямо сюда, поделитесь номером телефона кнопкой ниже.\n\n' +
+    '🐕 Для бронирования посетите наш сайт: tbilidog.vercel.app',
+    {
+      reply_markup: {
+        keyboard: [
+          [{ text: '📱 Поделиться номером телефона', request_contact: true }],
+        ],
+        resize_keyboard: true,
+        one_time_keyboard: true,
+      },
+    }
+  );
+});
+
+// Handle /phone command to request phone sharing
+bot.command('phone', async (ctx) => {
+  if (ctx.chat.type !== 'private') return;
+
+  console.log(`[FORUM BOT] /phone command from user ${ctx.from?.id}`);
+
+  await ctx.reply(
+    '📱 Поделитесь номером телефона, чтобы получать уведомления о бронированиях в этот чат:',
+    {
+      reply_markup: {
+        keyboard: [
+          [{ text: '📱 Поделиться номером телефона', request_contact: true }],
+        ],
+        resize_keyboard: true,
+        one_time_keyboard: true,
+      },
+    }
+  );
+});
+
+// Handle contact sharing (phone number)
+bot.on('message:contact', async (ctx) => {
+  if (ctx.chat.type !== 'private') return;
+
+  const contact = ctx.message.contact;
+  const userId = ctx.from?.id;
+
+  console.log(`[FORUM BOT] Contact received from user ${userId}`);
+
+  // Verify the contact is from the same user (security)
+  if (!contact || !userId || contact.user_id !== userId) {
+    await ctx.reply('❌ Пожалуйста, поделитесь своим собственным номером телефона.');
+    return;
+  }
+
+  const rawPhone = contact.phone_number;
+  const phone = normalizePhone(rawPhone); // Keep only digits
+  const supabase = getSupabaseAdmin();
+
+  try {
+    // Update telegram_threads with normalized phone
+    const { error } = await supabase
+      .from('telegram_threads')
+      .update({
+        phone: phone,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('telegram_user_id', userId);
+
+    if (error) {
+      // Thread might not exist yet, create it
+      console.log('[FORUM BOT] Thread not found for phone update, creating...');
+
+      const firstName = ctx.from?.first_name || 'User';
+      const lastName = ctx.from?.last_name;
+      const username = ctx.from?.username;
+
+      // Get or create thread first
+      await getOrCreateThread(bot, supabase, userId, firstName, lastName, username);
+
+      // Now update with phone
+      await supabase
+        .from('telegram_threads')
+        .update({
+          phone: phone,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('telegram_user_id', userId);
+    }
+
+    console.log(`[FORUM BOT] Phone saved for user ${userId}: ${phone} (raw: ${rawPhone})`);
+
+    await ctx.reply(
+      '✅ Спасибо! Номер телефона сохранён.\n\n' +
+      'Теперь уведомления о ваших бронированиях будут приходить прямо в этот чат.',
+      {
+        reply_markup: { remove_keyboard: true },
+      }
+    );
+
+    // Notify in forum topic about phone linking
+    const { data: thread } = await supabase
+      .from('telegram_threads')
+      .select('thread_id')
+      .eq('telegram_user_id', userId)
+      .single();
+
+    if (thread) {
+      await bot.api.sendMessage(
+        ADMIN_GROUP_ID,
+        `📱 Пользователь привязал телефон: \`${escapeMarkdown(rawPhone)}\``,
+        {
+          message_thread_id: thread.thread_id,
+          parse_mode: 'MarkdownV2',
+        }
+      );
+    }
+  } catch (error) {
+    console.error('[FORUM BOT] Error saving phone:', error);
+    await ctx.reply('❌ Произошла ошибка при сохранении номера. Попробуйте позже.');
+  }
+});
+
+// ============================================
+// GENERAL MESSAGE HANDLER (must be AFTER specific handlers)
+// ============================================
+
+// Handle ALL other messages
 bot.on('message', async (ctx) => {
   const supabase = getSupabaseAdmin();
   const message = ctx.message;
@@ -496,126 +630,6 @@ bot.on('message', async (ctx) => {
       }
     }
   }
-});
-
-// Handle /start command
-bot.command('start', async (ctx) => {
-  if (ctx.chat.type !== 'private') return;
-
-  await ctx.reply(
-    '👋 Привет! Я бот поддержки TbiliDog.\n\n' +
-    '📝 Напишите ваш вопрос, и мы ответим вам в ближайшее время.\n\n' +
-    '📱 Чтобы получать уведомления о бронированиях прямо сюда, поделитесь номером телефона кнопкой ниже.\n\n' +
-    '🐕 Для бронирования посетите наш сайт: tbilidog.vercel.app',
-    {
-      reply_markup: {
-        keyboard: [
-          [{ text: '📱 Поделиться номером телефона', request_contact: true }],
-        ],
-        resize_keyboard: true,
-        one_time_keyboard: true,
-      },
-    }
-  );
-});
-
-// Handle contact sharing (phone number)
-bot.on('message:contact', async (ctx) => {
-  if (ctx.chat.type !== 'private') return;
-
-  const contact = ctx.message.contact;
-  const userId = ctx.from?.id;
-
-  // Verify the contact is from the same user (security)
-  if (!contact || !userId || contact.user_id !== userId) {
-    await ctx.reply('❌ Пожалуйста, поделитесь своим собственным номером телефона.');
-    return;
-  }
-
-  const rawPhone = contact.phone_number;
-  const phone = normalizePhone(rawPhone); // Keep only digits
-  const supabase = getSupabaseAdmin();
-
-  try {
-    // Update telegram_threads with normalized phone
-    const { error } = await supabase
-      .from('telegram_threads')
-      .update({
-        phone: phone,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('telegram_user_id', userId);
-
-    if (error) {
-      // Thread might not exist yet, create it
-      console.log('[FORUM BOT] Thread not found for phone update, creating...');
-
-      const firstName = ctx.from?.first_name || 'User';
-      const lastName = ctx.from?.last_name;
-      const username = ctx.from?.username;
-
-      // Get or create thread first
-      await getOrCreateThread(bot, supabase, userId, firstName, lastName, username);
-
-      // Now update with phone
-      await supabase
-        .from('telegram_threads')
-        .update({
-          phone: phone,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('telegram_user_id', userId);
-    }
-
-    console.log(`[FORUM BOT] Phone saved for user ${userId}: ${phone} (raw: ${rawPhone})`);
-
-    await ctx.reply(
-      '✅ Спасибо! Номер телефона сохранён.\n\n' +
-      'Теперь уведомления о ваших бронированиях будут приходить прямо в этот чат.',
-      {
-        reply_markup: { remove_keyboard: true },
-      }
-    );
-
-    // Notify in forum topic about phone linking
-    const { data: thread } = await supabase
-      .from('telegram_threads')
-      .select('thread_id')
-      .eq('telegram_user_id', userId)
-      .single();
-
-    if (thread) {
-      await bot.api.sendMessage(
-        ADMIN_GROUP_ID,
-        `📱 Пользователь привязал телефон: \`${escapeMarkdown(rawPhone)}\``,
-        {
-          message_thread_id: thread.thread_id,
-          parse_mode: 'MarkdownV2',
-        }
-      );
-    }
-  } catch (error) {
-    console.error('[FORUM BOT] Error saving phone:', error);
-    await ctx.reply('❌ Произошла ошибка при сохранении номера. Попробуйте позже.');
-  }
-});
-
-// Handle /phone command to request phone sharing
-bot.command('phone', async (ctx) => {
-  if (ctx.chat.type !== 'private') return;
-
-  await ctx.reply(
-    '📱 Поделитесь номером телефона, чтобы получать уведомления о бронированиях в этот чат:',
-    {
-      reply_markup: {
-        keyboard: [
-          [{ text: '📱 Поделиться номером телефона', request_contact: true }],
-        ],
-        resize_keyboard: true,
-        one_time_keyboard: true,
-      },
-    }
-  );
 });
 
 // Error handler
