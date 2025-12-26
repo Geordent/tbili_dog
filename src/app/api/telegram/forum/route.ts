@@ -1567,9 +1567,7 @@ export async function POST(request: NextRequest) {
     // ========================================
     // SECURITY: Verify webhook secret token
     // This prevents fake updates from attackers
-    // TEMPORARILY DISABLED - uncomment when TELEGRAM_WEBHOOK_SECRET is properly set in Vercel
     // ========================================
-    /*
     if (WEBHOOK_SECRET) {
       const secretHeader = request.headers.get('x-telegram-bot-api-secret-token');
       if (secretHeader !== WEBHOOK_SECRET) {
@@ -1577,7 +1575,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
       }
     }
-    */
 
     // Clone request to read body for logging (since body can only be read once)
     const clonedRequest = request.clone();
