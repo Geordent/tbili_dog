@@ -255,6 +255,14 @@ function escapeMarkdown(text: string): string {
 }
 
 /**
+ * Normalize phone number - keep only digits
+ * Examples: "+7 (999) 123-45-67" -> "79991234567"
+ */
+function normalizePhone(phone: string): string {
+  return phone.replace(/\D/g, '');
+}
+
+/**
  * Forward message from user DM to forum topic
  */
 async function forwardToForum(
@@ -485,7 +493,116 @@ bot.command('start', async (ctx) => {
   await ctx.reply(
     '👋 Привет! Я бот поддержки TbiliDog.\n\n' +
     '📝 Напишите ваш вопрос, и мы ответим вам в ближайшее время.\n\n' +
-    '🐕 Для бронирования посетите наш сайт: tbilidog.vercel.app'
+    '📱 Чтобы получать уведомления о бронированиях прямо сюда, поделитесь номером телефона кнопкой ниже.\n\n' +
+    '🐕 Для бронирования посетите наш сайт: tbilidog.vercel.app',
+    {
+      reply_markup: {
+        keyboard: [
+          [{ text: '📱 Поделиться номером телефона', request_contact: true }],
+        ],
+        resize_keyboard: true,
+        one_time_keyboard: true,
+      },
+    }
+  );
+});
+
+// Handle contact sharing (phone number)
+bot.on('message:contact', async (ctx) => {
+  if (ctx.chat.type !== 'private') return;
+
+  const contact = ctx.message.contact;
+  const userId = ctx.from?.id;
+
+  // Verify the contact is from the same user (security)
+  if (!contact || !userId || contact.user_id !== userId) {
+    await ctx.reply('❌ Пожалуйста, поделитесь своим собственным номером телефона.');
+    return;
+  }
+
+  const rawPhone = contact.phone_number;
+  const phone = normalizePhone(rawPhone); // Keep only digits
+  const supabase = getSupabaseAdmin();
+
+  try {
+    // Update telegram_threads with normalized phone
+    const { error } = await supabase
+      .from('telegram_threads')
+      .update({
+        phone: phone,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('telegram_user_id', userId);
+
+    if (error) {
+      // Thread might not exist yet, create it
+      console.log('[FORUM BOT] Thread not found for phone update, creating...');
+
+      const firstName = ctx.from?.first_name || 'User';
+      const lastName = ctx.from?.last_name;
+      const username = ctx.from?.username;
+
+      // Get or create thread first
+      await getOrCreateThread(bot, supabase, userId, firstName, lastName, username);
+
+      // Now update with phone
+      await supabase
+        .from('telegram_threads')
+        .update({
+          phone: phone,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('telegram_user_id', userId);
+    }
+
+    console.log(`[FORUM BOT] Phone saved for user ${userId}: ${phone} (raw: ${rawPhone})`);
+
+    await ctx.reply(
+      '✅ Спасибо! Номер телефона сохранён.\n\n' +
+      'Теперь уведомления о ваших бронированиях будут приходить прямо в этот чат.',
+      {
+        reply_markup: { remove_keyboard: true },
+      }
+    );
+
+    // Notify in forum topic about phone linking
+    const { data: thread } = await supabase
+      .from('telegram_threads')
+      .select('thread_id')
+      .eq('telegram_user_id', userId)
+      .single();
+
+    if (thread) {
+      await bot.api.sendMessage(
+        ADMIN_GROUP_ID,
+        `📱 Пользователь привязал телефон: \`${escapeMarkdown(rawPhone)}\``,
+        {
+          message_thread_id: thread.thread_id,
+          parse_mode: 'MarkdownV2',
+        }
+      );
+    }
+  } catch (error) {
+    console.error('[FORUM BOT] Error saving phone:', error);
+    await ctx.reply('❌ Произошла ошибка при сохранении номера. Попробуйте позже.');
+  }
+});
+
+// Handle /phone command to request phone sharing
+bot.command('phone', async (ctx) => {
+  if (ctx.chat.type !== 'private') return;
+
+  await ctx.reply(
+    '📱 Поделитесь номером телефона, чтобы получать уведомления о бронированиях в этот чат:',
+    {
+      reply_markup: {
+        keyboard: [
+          [{ text: '📱 Поделиться номером телефона', request_contact: true }],
+        ],
+        resize_keyboard: true,
+        one_time_keyboard: true,
+      },
+    }
   );
 });
 

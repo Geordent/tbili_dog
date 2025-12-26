@@ -26,6 +26,8 @@ function getAdminClient() {
 // Telegram config
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
 const TELEGRAM_ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID!;
+// Forum group for personalized topics (if configured)
+const TELEGRAM_ADMIN_GROUP_ID = process.env.TELEGRAM_ADMIN_GROUP_ID;
 
 // ============================================
 // TELEGRAM HELPERS
@@ -102,27 +104,58 @@ function getInlineKeyboard(bookingId: string) {
   };
 }
 
+interface TelegramNotificationOptions {
+  text: string;
+  replyMarkup: object;
+  threadId?: number | null;
+}
+
 async function sendTelegramNotification(
-  text: string,
-  replyMarkup: object
+  options: TelegramNotificationOptions
 ): Promise<{ ok: boolean; messageId?: number; error?: string }> {
+  const { text, replyMarkup, threadId } = options;
+
   try {
-    if (!TELEGRAM_ADMIN_CHAT_ID || !TELEGRAM_BOT_TOKEN) {
-      console.error('Telegram credentials missing');
+    if (!TELEGRAM_BOT_TOKEN) {
+      console.error('Telegram bot token missing');
       return { ok: false, error: 'Telegram not configured' };
     }
+
+    // Determine target chat:
+    // - If threadId provided and forum group configured → send to forum topic
+    // - Otherwise → send to admin chat (fallback)
+    const useForumGroup = TELEGRAM_ADMIN_GROUP_ID && threadId;
+    const chatId = useForumGroup ? TELEGRAM_ADMIN_GROUP_ID : TELEGRAM_ADMIN_CHAT_ID;
+
+    if (!chatId) {
+      console.error('No Telegram chat ID configured');
+      return { ok: false, error: 'Telegram chat not configured' };
+    }
+
+    const payload: Record<string, unknown> = {
+      chat_id: chatId,
+      text,
+      parse_mode: 'MarkdownV2',
+      reply_markup: replyMarkup,
+    };
+
+    // Add thread_id if sending to forum topic
+    if (useForumGroup && threadId) {
+      payload.message_thread_id = threadId;
+    }
+
+    console.log('[BOOKING] Sending Telegram notification:', {
+      chatId,
+      threadId: threadId || 'general',
+      useForumGroup,
+    });
 
     const response = await fetch(
       `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: TELEGRAM_ADMIN_CHAT_ID,
-          text,
-          parse_mode: 'MarkdownV2',
-          reply_markup: replyMarkup,
-        }),
+        body: JSON.stringify(payload),
       }
     );
 
@@ -130,6 +163,11 @@ async function sendTelegramNotification(
 
     if (!result.ok) {
       console.error('Telegram API error:', result);
+      // If forum topic failed, try fallback to admin chat
+      if (useForumGroup && TELEGRAM_ADMIN_CHAT_ID) {
+        console.log('[BOOKING] Forum topic failed, trying fallback to admin chat');
+        return sendTelegramNotification({ text, replyMarkup, threadId: null });
+      }
       return { ok: false, error: result.description };
     }
 
@@ -137,6 +175,65 @@ async function sendTelegramNotification(
   } catch (error) {
     console.error('Telegram send error:', error);
     return { ok: false, error: String(error) };
+  }
+}
+
+/**
+ * Normalize phone number - keep only digits
+ * Examples: "+7 (999) 123-45-67" -> "79991234567"
+ */
+function normalizePhone(phone: string): string {
+  return phone.replace(/\D/g, '');
+}
+
+/**
+ * Find user's Telegram thread by phone number
+ */
+async function findTelegramThreadByPhone(
+  supabase: ReturnType<typeof getAdminClient>,
+  phone: string
+): Promise<number | null> {
+  try {
+    // Normalize phone - keep only digits
+    const normalizedPhone = normalizePhone(phone);
+
+    if (normalizedPhone.length < 9) {
+      console.log('[BOOKING] Phone too short for matching:', phone);
+      return null;
+    }
+
+    const { data, error } = await supabase
+      .from('telegram_threads')
+      .select('thread_id, phone')
+      .not('phone', 'is', null);
+
+    if (error || !data) {
+      console.log('[BOOKING] No telegram threads with phone found');
+      return null;
+    }
+
+    // Find matching phone (with normalization)
+    // Compare last 9 digits to handle country code differences (+7 vs 8 vs 7)
+    const phoneLastDigits = normalizedPhone.slice(-9);
+
+    for (const thread of data) {
+      if (thread.phone) {
+        const threadPhone = normalizePhone(thread.phone);
+        const threadLastDigits = threadPhone.slice(-9);
+
+        // Match if last 9 digits are the same
+        if (phoneLastDigits === threadLastDigits) {
+          console.log('[BOOKING] Found matching thread:', thread.thread_id, 'for phone:', phone);
+          return thread.thread_id;
+        }
+      }
+    }
+
+    console.log('[BOOKING] No matching thread found for phone:', phone);
+    return null;
+  } catch (error) {
+    console.error('[BOOKING] Error finding telegram thread:', error);
+    return null;
   }
 }
 
@@ -327,7 +424,15 @@ export async function POST(request: NextRequest) {
       booking.id
     );
     const keyboard = getInlineKeyboard(booking.id);
-    const telegramResult = await sendTelegramNotification(message, keyboard);
+
+    // Try to find user's Telegram thread by phone
+    const userThreadId = await findTelegramThreadByPhone(supabaseAdmin, data.phone);
+
+    const telegramResult = await sendTelegramNotification({
+      text: message,
+      replyMarkup: keyboard,
+      threadId: userThreadId,
+    });
 
     // Save Telegram message ID
     if (telegramResult.ok && telegramResult.messageId) {

@@ -10,9 +10,22 @@ CREATE TABLE IF NOT EXISTS public.telegram_threads (
     username TEXT,
     first_name TEXT NOT NULL,
     last_name TEXT,
+    phone TEXT,
+    profile_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
+
+-- Add columns if table already exists (for existing deployments)
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'telegram_threads' AND column_name = 'phone') THEN
+        ALTER TABLE public.telegram_threads ADD COLUMN phone TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'telegram_threads' AND column_name = 'profile_id') THEN
+        ALTER TABLE public.telegram_threads ADD COLUMN profile_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL;
+    END IF;
+END $$;
 
 -- Add comments for documentation
 COMMENT ON TABLE public.telegram_threads IS 'Links Telegram users with Forum Topics for support chat';
