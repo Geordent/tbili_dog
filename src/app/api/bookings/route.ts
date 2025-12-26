@@ -30,6 +30,177 @@ const TELEGRAM_ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID!;
 const TELEGRAM_ADMIN_GROUP_ID = process.env.TELEGRAM_ADMIN_GROUP_ID;
 
 // ============================================
+// FORUM TOPIC CREATION
+// ============================================
+
+interface CreateTopicResult {
+  success: boolean;
+  threadId?: number;
+  error?: string;
+}
+
+/**
+ * Create a new forum topic for a client
+ * Topic name format: "Имя Клиента (@username)" or "Имя Клиента"
+ */
+async function createForumTopicForClient(
+  clientName: string,
+  username?: string | null
+): Promise<CreateTopicResult> {
+  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_ADMIN_GROUP_ID) {
+    console.log('[BOOKING] Forum topic creation skipped - not configured');
+    return { success: false, error: 'Forum not configured' };
+  }
+
+  try {
+    // Format topic name: "Имя (@username)" or just "Имя"
+    let topicName = clientName;
+    if (username) {
+      topicName += ` (@${username})`;
+    }
+    // Telegram limit for topic name is 128 chars
+    topicName = topicName.slice(0, 128);
+
+    console.log(`[BOOKING] Creating forum topic: "${topicName}"`);
+
+    const response = await fetch(
+      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/createForumTopic`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: TELEGRAM_ADMIN_GROUP_ID,
+          name: topicName,
+          icon_color: 0x6FB9F0, // Light blue
+        }),
+      }
+    );
+
+    const result = await response.json();
+
+    if (!result.ok) {
+      console.error('[BOOKING] Failed to create forum topic:', result);
+      return { success: false, error: result.description };
+    }
+
+    const threadId = result.result.message_thread_id;
+    console.log(`[BOOKING] Forum topic created successfully, thread_id: ${threadId}`);
+
+    return { success: true, threadId };
+  } catch (error) {
+    console.error('[BOOKING] Error creating forum topic:', error);
+    return { success: false, error: String(error) };
+  }
+}
+
+/**
+ * Save thread_id to telegram_threads table
+ */
+async function saveThreadToDb(
+  supabase: ReturnType<typeof getAdminClient>,
+  profileId: string,
+  threadId: number,
+  clientName: string,
+  phone: string
+): Promise<void> {
+  try {
+    // Upsert to handle both new and existing records
+    const { error } = await supabase.from('telegram_threads').upsert(
+      {
+        profile_id: profileId,
+        thread_id: threadId,
+        first_name: clientName,
+        phone: phone.replace(/\D/g, ''), // Normalize phone
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      {
+        onConflict: 'profile_id',
+        ignoreDuplicates: false,
+      }
+    );
+
+    if (error) {
+      console.error('[BOOKING] Error saving thread to DB:', error);
+    } else {
+      console.log(`[BOOKING] Thread ${threadId} saved for profile ${profileId}`);
+    }
+  } catch (error) {
+    console.error('[BOOKING] Error in saveThreadToDb:', error);
+  }
+}
+
+/**
+ * Get or create forum topic for a client
+ * Returns thread_id or null (fallback to General)
+ */
+async function getOrCreateClientThread(
+  supabase: ReturnType<typeof getAdminClient>,
+  profileId: string,
+  clientName: string,
+  phone: string
+): Promise<number | null> {
+  // 1. Try to find existing thread by profile_id
+  const { data: existingThread } = await supabase
+    .from('telegram_threads')
+    .select('thread_id')
+    .eq('profile_id', profileId)
+    .single();
+
+  if (existingThread?.thread_id) {
+    console.log(`[BOOKING] Found existing thread for profile ${profileId}: ${existingThread.thread_id}`);
+    return existingThread.thread_id;
+  }
+
+  // 2. Try to find by phone (legacy records)
+  const normalizedPhone = phone.replace(/\D/g, '');
+  if (normalizedPhone.length >= 9) {
+    const phoneLastDigits = normalizedPhone.slice(-9);
+
+    const { data: threads } = await supabase
+      .from('telegram_threads')
+      .select('thread_id, phone, profile_id')
+      .not('phone', 'is', null);
+
+    if (threads) {
+      for (const thread of threads) {
+        if (thread.phone) {
+          const threadLastDigits = thread.phone.replace(/\D/g, '').slice(-9);
+          if (phoneLastDigits === threadLastDigits) {
+            console.log(`[BOOKING] Found thread by phone: ${thread.thread_id}`);
+
+            // Update record with profile_id if not set
+            if (!thread.profile_id) {
+              await supabase
+                .from('telegram_threads')
+                .update({ profile_id: profileId, updated_at: new Date().toISOString() })
+                .eq('thread_id', thread.thread_id);
+            }
+
+            return thread.thread_id;
+          }
+        }
+      }
+    }
+  }
+
+  // 3. No existing thread - create a new one
+  console.log(`[BOOKING] No thread found for profile ${profileId}, creating new topic...`);
+
+  const createResult = await createForumTopicForClient(clientName);
+
+  if (createResult.success && createResult.threadId) {
+    // Save to DB
+    await saveThreadToDb(supabase, profileId, createResult.threadId, clientName, phone);
+    return createResult.threadId;
+  }
+
+  // 4. Fallback - topic creation failed
+  console.log('[BOOKING] Topic creation failed, falling back to General');
+  return null;
+}
+
+// ============================================
 // TELEGRAM HELPERS
 // ============================================
 
@@ -175,92 +346,6 @@ async function sendTelegramNotification(
   } catch (error) {
     console.error('Telegram send error:', error);
     return { ok: false, error: String(error) };
-  }
-}
-
-/**
- * Find user's Telegram thread by profile_id (primary method - deep linking)
- */
-async function findTelegramThreadByProfileId(
-  supabase: ReturnType<typeof getAdminClient>,
-  profileId: string
-): Promise<number | null> {
-  try {
-    const { data, error } = await supabase
-      .from('telegram_threads')
-      .select('thread_id')
-      .eq('profile_id', profileId)
-      .single();
-
-    if (error || !data) {
-      console.log('[BOOKING] No telegram thread found for profile:', profileId);
-      return null;
-    }
-
-    console.log('[BOOKING] Found thread by profile_id:', data.thread_id);
-    return data.thread_id;
-  } catch (error) {
-    console.error('[BOOKING] Error finding telegram thread by profile:', error);
-    return null;
-  }
-}
-
-/**
- * Normalize phone number - keep only digits
- * Examples: "+7 (999) 123-45-67" -> "79991234567"
- */
-function normalizePhone(phone: string): string {
-  return phone.replace(/\D/g, '');
-}
-
-/**
- * Find user's Telegram thread by phone number (fallback method)
- */
-async function findTelegramThreadByPhone(
-  supabase: ReturnType<typeof getAdminClient>,
-  phone: string
-): Promise<number | null> {
-  try {
-    // Normalize phone - keep only digits
-    const normalizedPhone = normalizePhone(phone);
-
-    if (normalizedPhone.length < 9) {
-      console.log('[BOOKING] Phone too short for matching:', phone);
-      return null;
-    }
-
-    const { data, error } = await supabase
-      .from('telegram_threads')
-      .select('thread_id, phone')
-      .not('phone', 'is', null);
-
-    if (error || !data) {
-      console.log('[BOOKING] No telegram threads with phone found');
-      return null;
-    }
-
-    // Find matching phone (with normalization)
-    // Compare last 9 digits to handle country code differences (+7 vs 8 vs 7)
-    const phoneLastDigits = normalizedPhone.slice(-9);
-
-    for (const thread of data) {
-      if (thread.phone) {
-        const threadPhone = normalizePhone(thread.phone);
-        const threadLastDigits = threadPhone.slice(-9);
-
-        // Match if last 9 digits are the same
-        if (phoneLastDigits === threadLastDigits) {
-          console.log('[BOOKING] Found matching thread by phone:', thread.thread_id);
-          return thread.thread_id;
-        }
-      }
-    }
-
-    console.log('[BOOKING] No matching thread found for phone:', phone);
-    return null;
-  } catch (error) {
-    console.error('[BOOKING] Error finding telegram thread:', error);
-    return null;
   }
 }
 
@@ -452,14 +537,14 @@ export async function POST(request: NextRequest) {
     );
     const keyboard = getInlineKeyboard(booking.id);
 
-    // Try to find user's Telegram thread
-    // Priority: 1) By profile_id (deep linking), 2) By phone (legacy)
-    let userThreadId = await findTelegramThreadByProfileId(supabaseAdmin, profileId);
-
-    if (!userThreadId) {
-      // Fallback to phone-based lookup
-      userThreadId = await findTelegramThreadByPhone(supabaseAdmin, data.phone);
-    }
+    // Get or create forum topic for client
+    // This will: 1) Find existing thread, 2) Create new topic if none exists, 3) Fallback to General on error
+    const userThreadId = await getOrCreateClientThread(
+      supabaseAdmin,
+      profileId,
+      data.fullName,
+      data.phone
+    );
 
     console.log('[BOOKING] Sending notification to thread:', userThreadId || 'general');
 

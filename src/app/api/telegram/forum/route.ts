@@ -44,15 +44,15 @@ if (!ADMIN_GROUP_ID_RAW || isNaN(ADMIN_GROUP_ID)) {
 }
 
 /**
- * Get admin thread ID - use configured thread or fallback to message context
+ * Get admin control thread ID - ALWAYS use configured thread for admin panel
+ * No fallback - admin menu must go to the designated control thread
  */
-function getAdminThreadId(messageThreadId?: number): number | undefined {
-  // Prefer configured control thread
+function getAdminThreadId(): number | undefined {
   if (ADMIN_CONTROL_THREAD_ID && ADMIN_CONTROL_THREAD_ID !== 0) {
     return ADMIN_CONTROL_THREAD_ID;
   }
-  // Fallback to current message thread
-  return messageThreadId;
+  // Return undefined if not configured - will send to General
+  return undefined;
 }
 
 // ============================================
@@ -600,8 +600,7 @@ function isAdminGroup(chatId: number): boolean {
 // Handle /admin command - show reply keyboard
 bot.command('admin', async (ctx) => {
   const chatId = ctx.chat.id;
-  const messageThreadId = ctx.message?.message_thread_id;
-  const threadId = getAdminThreadId(messageThreadId);
+  const threadId = getAdminThreadId(); // Always use control thread
 
   // Only work in admin group
   if (!isAdminGroup(chatId)) {
@@ -632,8 +631,7 @@ bot.command('admin', async (ctx) => {
 // Handle admin text buttons (Reply Keyboard)
 bot.hears(ADMIN_BTN_BOOKINGS, async (ctx) => {
   const chatId = ctx.chat.id;
-  const messageThreadId = ctx.message?.message_thread_id;
-  const threadId = getAdminThreadId(messageThreadId);
+  const threadId = getAdminThreadId(); // Always use control thread
 
   if (!isAdminGroup(chatId)) return;
 
@@ -705,8 +703,7 @@ bot.hears(ADMIN_BTN_BOOKINGS, async (ctx) => {
 // Handle statistics button
 bot.hears(ADMIN_BTN_STATS, async (ctx) => {
   const chatId = ctx.chat.id;
-  const messageThreadId = ctx.message?.message_thread_id;
-  const threadId = getAdminThreadId(messageThreadId);
+  const threadId = getAdminThreadId(); // Always use control thread
 
   if (!isAdminGroup(chatId)) return;
 
@@ -782,8 +779,7 @@ bot.hears(ADMIN_BTN_STATS, async (ctx) => {
 // Handle export button
 bot.hears(ADMIN_BTN_EXPORT, async (ctx) => {
   const chatId = ctx.chat.id;
-  const messageThreadId = ctx.message?.message_thread_id;
-  const threadId = getAdminThreadId(messageThreadId);
+  const threadId = getAdminThreadId(); // Always use control thread
 
   if (!isAdminGroup(chatId)) return;
 
