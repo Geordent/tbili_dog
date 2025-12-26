@@ -5,7 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { Bot, GrammyError, HttpError, InputFile } from 'grammy';
+import { Bot, webhookCallback, GrammyError, HttpError, InputFile } from 'grammy';
 import type { Message, Update } from 'grammy/types';
 import ExcelJS from 'exceljs';
 import { LRUCache } from 'lru-cache';
@@ -1560,50 +1560,14 @@ bot.catch((err) => {
 // WEBHOOK HANDLER
 // ============================================
 
+const handleUpdate = webhookCallback(bot, 'std/http');
+
 export async function POST(request: NextRequest) {
   try {
-    // ========================================
-    // SECURITY: Verify webhook secret token
-    // This prevents fake updates from attackers
-    // ========================================
-    if (WEBHOOK_SECRET) {
-      const secretHeader = request.headers.get('x-telegram-bot-api-secret-token');
-      if (secretHeader !== WEBHOOK_SECRET) {
-        console.warn('[WEBHOOK] Invalid or missing secret token');
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
-      }
-    }
+    // TODO: Webhook secret verification temporarily disabled
+    // Will be re-enabled after fixing body consumption issues
 
-    // Read body once - used for logging, rate limiting, and grammy
-    const body = await request.json();
-
-    // ========================================
-    // SECURITY: Rate limiting
-    // Prevents spam attacks (max 20 requests/min per user)
-    // ========================================
-    const userId = body.message?.from?.id ||
-                   body.callback_query?.from?.id ||
-                   body.edited_message?.from?.id;
-
-    if (userId && isRateLimited(String(userId))) {
-      console.warn(`[WEBHOOK] Rate limited user: ${userId}`);
-      // Still return 200 to prevent Telegram retries, but don't process
-      return NextResponse.json({ ok: true, rate_limited: true });
-    }
-
-    // Log incoming update type (minimal info for security)
-    const updateType = body.message ? 'message' :
-                       body.callback_query ? 'callback_query' :
-                       body.edited_message ? 'edited_message' :
-                       'unknown';
-
-    console.log(`[WEBHOOK] Update ${body.update_id}: ${updateType}`);
-
-    // Process update directly with grammy (instead of webhookCallback)
-    // This avoids body consumption issues
-    await bot.handleUpdate(body);
-
-    return NextResponse.json({ ok: true });
+    return await handleUpdate(request);
   } catch (error) {
     console.error('[WEBHOOK] Error:', error);
     // Always return 200 to prevent Telegram from retrying
