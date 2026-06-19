@@ -99,22 +99,23 @@ export function calculateDays(startDate: Date, endDate: Date): number {
 export function calculateTotalPrice(
   serviceType: ServiceType,
   days: number,
-  petsCount: number = 1
+  petsCount: number = 1,
+  config: PricingConfig = PRICING
 ): { basePrice: number; discount: number; total: number } {
-  const service = PRICING.services[serviceType];
+  const service = config.services[serviceType];
   const basePrice = service.pricePerDay * days * petsCount;
-  
+
   let discount = 0;
 
   // Скидка за неделю+
   if (days >= 7) {
-    discount += basePrice * (PRICING.discounts.weekDiscount / 100);
+    discount += basePrice * (config.discounts.weekDiscount / 100);
   }
 
   // Скидка на второго питомца
   if (petsCount > 1) {
     const secondPetPrice = service.pricePerDay * days * (petsCount - 1);
-    discount += secondPetPrice * (PRICING.discounts.secondPetDiscount / 100);
+    discount += secondPetPrice * (config.discounts.secondPetDiscount / 100);
   }
 
   return {
