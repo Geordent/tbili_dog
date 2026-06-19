@@ -20,7 +20,6 @@ import {
   CreditCard,
   Dog,
   User,
-  Phone,
   MessageSquare,
   Calendar,
   Loader2,
