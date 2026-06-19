@@ -10,6 +10,7 @@ import { createSupabaseServer } from '@/lib/supabase/server';
 import { bookingFormSchema } from '@/lib/validations';
 import { getServiceName, calculateDays, calculateTotalPrice } from '@/config/pricing';
 import { getPricingConfig } from '@/lib/settings';
+import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 
 // ============================================
 // RATE LIMITING (public endpoint - keyed by client IP)
@@ -526,9 +527,22 @@ export async function POST(request: NextRequest) {
         .eq('id', booking.id);
     }
 
+    // Confirm to the client via Telegram if reachable (best-effort)
+    await notifyClientBookingCreated(supabaseAdmin, {
+      bookingId: booking.id,
+      profileId,
+      phone: data.phone,
+      petName: data.petName,
+      serviceType: data.serviceType,
+      startDate: data.startDate,
+      endDate: data.endDate,
+      totalPrice,
+    }).catch((e) => console.error('[BOOKING] client notify failed:', e));
+
     return NextResponse.json({
       success: true,
       bookingId: booking.id,
+      bookingRef: booking.id.slice(0, 8).toUpperCase(),
       telegramSent: telegramResult.ok,
     });
   } catch (error) {
