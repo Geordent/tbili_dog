@@ -99,6 +99,7 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
   // Form status
   const [status, setStatus] = useState<FormStatus>('idle');
   const [serverError, setServerError] = useState('');
+  const [bookingRef, setBookingRef] = useState('');
 
   // React Hook Form with Zod
   const {
@@ -292,6 +293,10 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
         throw new Error(result.error || t('errors.somethingWrong'));
       }
 
+      setBookingRef(
+        result.bookingRef ||
+          (result.bookingId ? String(result.bookingId).slice(0, 8).toUpperCase() : '')
+      );
       setStatus('success');
     } catch (error) {
       console.error('Submit error:', error);
@@ -306,6 +311,7 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
     setStatus('idle');
     setDateRange(undefined);
     setServerError('');
+    setBookingRef('');
     reset();
 
     // Re-fill user data if logged in
@@ -385,6 +391,11 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
           {t('success.message')}
         </p>
         <div className="bg-orange-50 rounded-2xl p-4 mb-6">
+          {bookingRef && (
+            <p className="text-sm text-orange-800 mb-1">
+              <strong>{t('success.bookingNumber')}:</strong> #{bookingRef}
+            </p>
+          )}
           <p className="text-sm text-orange-800">
             <strong>{t('success.dates')}:</strong>{' '}
             {dateRange?.from && format(dateRange.from, 'd MMMM', { locale: dateLocale })} —{' '}
