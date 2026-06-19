@@ -261,6 +261,9 @@ export default function BookingForm() {
   };
 
   const onSubmit = async (data: BookingFormData) => {
+    // Guard against double submission (rapid clicks / Enter spam)
+    if (status === 'loading') return;
+
     if (!dateRange?.from || !dateRange?.to) {
       setServerError(t('errors.selectDates'));
       setStatus('error');
