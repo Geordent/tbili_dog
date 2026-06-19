@@ -4,8 +4,11 @@
 
 import { z } from 'zod';
 
-// Phone regex: supports Georgian (+995), Russian (+7), and international formats
-export const phoneRegex = /^[\+]?[(]?[0-9]{3}[)]?[-\s\.]?[0-9]{3}[-\s\.]?[0-9]{4,6}$/;
+// Phone validation: optional leading "+", then digits with common separators
+// (spaces, dashes, dots, parentheses). The lookahead requires 9–15 actual
+// digits, so human formats like "+995 555 123 456" are accepted while junk is
+// rejected. Supports Georgian (+995), Russian (+7) and international numbers.
+export const phoneRegex = /^(?=(?:\D*\d){9,15}\D*$)\+?[\d\s().-]+$/;
 
 // ============================================
 // BOOKING FORM SCHEMA
