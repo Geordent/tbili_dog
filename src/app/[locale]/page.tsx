@@ -94,7 +94,7 @@ function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settin
               </a>
 
               {/* Mobile Menu */}
-              <MobileMenu variant="landing" />
+              <MobileMenu variant="landing" phone={settings.contactPhone} />
             </div>
           </div>
         </div>

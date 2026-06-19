@@ -9,9 +9,13 @@ import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 interface MobileMenuProps {
   variant?: 'landing' | 'dashboard';
+  phone?: string;
 }
 
-export default function MobileMenu({ variant = 'landing' }: MobileMenuProps) {
+export default function MobileMenu({
+  variant = 'landing',
+  phone = '+995 555 123 456',
+}: MobileMenuProps) {
   const t = useTranslations();
   const [isOpen, setIsOpen] = useState(false);
   const [user, setUser] = useState<SupabaseUser | null>(null);
@@ -171,10 +175,10 @@ export default function MobileMenu({ variant = 'landing' }: MobileMenuProps) {
         {/* Contact Info */}
         <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-100 bg-gray-50">
           <a
-            href="tel:+995555123456"
+            href={`tel:${phone.replace(/\s/g, '')}`}
             className="flex items-center justify-center gap-2 w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-medium rounded-xl hover:opacity-90 transition-opacity"
           >
-            <span>+995 555 123 456</span>
+            <span>{phone}</span>
           </a>
         </div>
       </div>

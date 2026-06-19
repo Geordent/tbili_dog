@@ -914,7 +914,13 @@ bot.on('callback_query:data', async (ctx) => {
         .reduce((sum, b) => sum + (b.total_price || 0), 0) || 0;
       const cancelRate = totalBookings > 0 ? Math.round((cancelled / totalBookings) * 100) : 0;
 
-      const MAX_CAPACITY = 3;
+      // Single source of truth: read capacity from app_settings (fallback 3)
+      const { data: capacityRow } = await supabase
+        .from('app_settings')
+        .select('max_capacity')
+        .eq('id', 1)
+        .single();
+      const MAX_CAPACITY = (capacityRow?.max_capacity as number) ?? 3;
       const daysInMonth = eachDayOfInterval({ start: startOfMonth(now), end: now });
       let fullDays = 0;
       for (const day of daysInMonth) {
