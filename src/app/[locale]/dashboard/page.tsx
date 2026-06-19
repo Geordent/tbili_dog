@@ -56,15 +56,20 @@ export default async function DashboardPage({ params }: PageProps) {
       user.email?.split('@')[0] ||
       'User';
 
+    // Upsert (race-safe): concurrent first-load requests may each try to create
+    // the profile; ignore the duplicate instead of logging a scary error.
     const { error: createError } = await supabaseAdmin
       .from('profiles')
-      .insert({
-        auth_user_id: user.id,
-        full_name: fullName,
-        phone: metadata.phone || '',
-      });
+      .upsert(
+        {
+          auth_user_id: user.id,
+          full_name: fullName,
+          phone: metadata.phone || '',
+        },
+        { onConflict: 'auth_user_id', ignoreDuplicates: true }
+      );
 
-    if (createError) {
+    if (createError && createError.code !== '23505') {
       console.error('Failed to create profile:', createError);
     }
   }
