@@ -29,6 +29,12 @@ export async function GET(request: NextRequest) {
 
     const supabase = getAdminClient();
 
+    // Release capacity held by abandoned pending bookings (best-effort)
+    await supabase.rpc('expire_stale_pending_bookings').then(
+      () => {},
+      (e: unknown) => console.error('Availability: expire_stale_pending failed:', e)
+    );
+
     // If debug mode, also get booking counts
     if (debug) {
       const { data: bookings, error: bookingsError } = await supabase
@@ -61,8 +67,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Call the database function to get unavailable dates
-    // Using type assertion as the function may not exist yet in DB
-    const { data, error } = await (supabase.rpc as Function)('get_unavailable_dates', {
+    const { data, error } = await supabase.rpc('get_unavailable_dates', {
       p_from_date: fromDate,
       p_to_date: toDate,
     });

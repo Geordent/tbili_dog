@@ -559,6 +559,20 @@ async function forwardToUser(
 const bot = new Bot(BOT_TOKEN);
 
 // ============================================
+// RATE LIMIT MIDDLEWARE (must run before any handler)
+// Drops updates from users exceeding the per-minute quota in private chats.
+// Admin group traffic is never limited.
+// ============================================
+bot.use(async (ctx, next) => {
+  const userId = ctx.from?.id;
+  if (userId && ctx.chat?.type === 'private' && isRateLimited(String(userId))) {
+    console.warn(`[FORUM BOT] Rate limit hit for user ${userId}, dropping update`);
+    return; // silently drop - do not call next()
+  }
+  await next();
+});
+
+// ============================================
 // COMMAND HANDLERS (must be registered BEFORE general message handler)
 // ============================================
 
@@ -585,33 +599,48 @@ bot.command('start', async (ctx) => {
   // DEEP LINKING: Link website account with Telegram
   // ============================================
   if (payload && UUID_REGEX.test(payload)) {
-    const websiteUserId = payload; // This is auth_user_id from Supabase
+    const connectToken = payload; // Short-lived single-use token from the website
 
-    console.log(`[FORUM BOT] Deep link detected, linking user ${telegramUserId} to website user ${websiteUserId}`);
+    console.log(`[FORUM BOT] Deep link detected, validating connect token for user ${telegramUserId}`);
 
     try {
-      // Find profile by auth_user_id
+      // Find profile by live connect token
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('id, full_name')
-        .eq('auth_user_id', websiteUserId)
+        .select('id, full_name, telegram_connect_expires_at')
+        .eq('telegram_connect_token', connectToken)
         .single();
 
       if (profileError || !profile) {
-        console.error('[FORUM BOT] Profile not found for auth_user_id:', websiteUserId);
+        console.warn('[FORUM BOT] Invalid connect token');
         await ctx.reply(
-          '❌ Аккаунт не найден. Убедитесь, что вы зарегистрированы на сайте и попробуйте снова.',
+          '❌ Ссылка недействительна. Откройте личный кабинет на сайте и нажмите «Подключить Telegram» ещё раз.',
           { reply_markup: { remove_keyboard: true } }
         );
         return;
       }
 
-      // Update profile with telegram_user_id
+      // Reject expired tokens
+      if (
+        !profile.telegram_connect_expires_at ||
+        new Date(profile.telegram_connect_expires_at).getTime() < Date.now()
+      ) {
+        console.warn('[FORUM BOT] Expired connect token');
+        await ctx.reply(
+          '⌛ Ссылка устарела. Сгенерируйте новую кнопкой «Подключить Telegram» в личном кабинете.',
+          { reply_markup: { remove_keyboard: true } }
+        );
+        return;
+      }
+
+      // Link Telegram to the profile and consume (clear) the token
       const { error: updateError } = await supabase
         .from('profiles')
         .update({
           telegram_user_id: telegramUserId,
           telegram_username: telegramUsername || null,
+          telegram_connect_token: null,
+          telegram_connect_expires_at: null,
         })
         .eq('id', profile.id);
 
@@ -930,7 +959,8 @@ bot.on('callback_query:data', async (ctx) => {
           profiles:user_id (full_name, phone),
           pets:pet_id (name)
         `)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(5000);
 
       if (!bookings || bookings.length === 0) {
         await bot.api.sendMessage(ADMIN_GROUP_ID, '📭 Нет данных для экспорта', { message_thread_id: threadId });
@@ -1406,7 +1436,7 @@ bot.on('message:contact', async (ctx) => {
         .eq('telegram_user_id', userId);
     }
 
-    console.log(`[FORUM BOT] Phone saved for user ${userId}: ${phone} (raw: ${rawPhone})`);
+    console.log(`[FORUM BOT] Phone saved for user ${userId}`);
 
     await ctx.reply(
       '✅ Спасибо! Номер телефона сохранён.\n\n' +
@@ -1449,15 +1479,13 @@ bot.on('message', async (ctx) => {
   const chatId = ctx.chat.id;
   const chatType = ctx.chat.type;
 
-  // Log every incoming message for debugging
+  // Log message metadata only (no message content - avoid PII in logs)
   console.log(`[FORUM BOT] Received message:`, {
-    chatId,
     chatType,
-    expectedGroupId: ADMIN_GROUP_ID,
-    isMatch: chatId === ADMIN_GROUP_ID,
+    isAdminGroup: chatId === ADMIN_GROUP_ID,
     messageThreadId: message.message_thread_id,
     fromBot: message.from?.is_bot,
-    text: message.text?.slice(0, 50),
+    hasText: !!message.text,
   });
 
   try {
@@ -1564,8 +1592,19 @@ const handleUpdate = webhookCallback(bot, 'std/http');
 
 export async function POST(request: NextRequest) {
   try {
-    // TODO: Webhook secret verification temporarily disabled
-    // Will be re-enabled after fixing body consumption issues
+    // ============================================
+    // WEBHOOK SECRET VERIFICATION
+    // Reading a header does NOT consume the request body, so this is safe
+    // to do before handing the request to grammY's webhookCallback.
+    // ============================================
+    if (WEBHOOK_SECRET) {
+      const providedSecret = request.headers.get('x-telegram-bot-api-secret-token');
+      if (providedSecret !== WEBHOOK_SECRET) {
+        console.warn('[WEBHOOK] Rejected request with invalid secret token');
+        // Return 200 so Telegram (and probes) don't retry, but do not process.
+        return NextResponse.json({ ok: true });
+      }
+    }
 
     return await handleUpdate(request);
   } catch (error) {

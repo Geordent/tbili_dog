@@ -131,6 +131,26 @@ export default function DashboardContent({
 
   // Mobile menu state
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [connectingTelegram, setConnectingTelegram] = useState(false);
+
+  // Generate a one-time Telegram connect link and open it
+  const handleConnectTelegram = async () => {
+    if (connectingTelegram) return;
+    setConnectingTelegram(true);
+    try {
+      const res = await fetch('/api/telegram/connect');
+      const data = await res.json();
+      if (res.ok && data.url) {
+        window.open(data.url, '_blank', 'noopener,noreferrer');
+      } else {
+        setError(data.error || 'Failed to create Telegram link');
+      }
+    } catch {
+      setError('Failed to create Telegram link');
+    } finally {
+      setConnectingTelegram(false);
+    }
+  };
 
   const handleLogout = async () => {
     const supabase = createSupabaseBrowser();
@@ -692,15 +712,15 @@ export default function DashboardContent({
                         {t('dashboard.telegramConnected')}
                       </p>
                     ) : (
-                      <a
-                        href={`https://t.me/${process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || 'TbiliDogBot'}?start=${user.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 font-medium mt-0.5"
+                      <button
+                        type="button"
+                        onClick={handleConnectTelegram}
+                        disabled={connectingTelegram}
+                        className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 disabled:text-blue-300 font-medium mt-0.5"
                       >
                         {t('dashboard.connectTelegram')}
                         <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+                      </button>
                     )}
                   </div>
                 </div>

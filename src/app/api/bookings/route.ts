@@ -5,9 +5,43 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { LRUCache } from 'lru-cache';
 import { createSupabaseServer } from '@/lib/supabase/server';
 import { bookingFormSchema } from '@/lib/validations';
-import { getServiceName } from '@/config/pricing';
+import { getServiceName, calculateDays, calculateTotalPrice } from '@/config/pricing';
+
+// ============================================
+// RATE LIMITING (public endpoint - keyed by client IP)
+// Max 5 booking attempts per minute per IP to prevent spam/abuse.
+// ============================================
+const bookingRateLimit = new LRUCache<string, number[]>({
+  max: 5000,
+  ttl: 60_000,
+});
+
+const BOOKING_RATE_MAX = 5;
+const BOOKING_RATE_WINDOW = 60_000;
+
+function isBookingRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (bookingRateLimit.get(ip) || []).filter(
+    (ts) => now - ts < BOOKING_RATE_WINDOW
+  );
+  if (recent.length >= BOOKING_RATE_MAX) {
+    return true;
+  }
+  recent.push(now);
+  bookingRateLimit.set(ip, recent);
+  return false;
+}
+
+function getClientIp(request: NextRequest): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) {
+    return forwarded.split(',')[0].trim();
+  }
+  return request.headers.get('x-real-ip') || 'unknown';
+}
 
 // Create admin client without type constraints for flexibility
 function getAdminClient() {
@@ -30,109 +64,17 @@ const TELEGRAM_ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID!;
 const TELEGRAM_ADMIN_GROUP_ID = process.env.TELEGRAM_ADMIN_GROUP_ID;
 
 // ============================================
-// FORUM TOPIC CREATION
+// FORUM TOPIC LOOKUP
 // ============================================
 
-interface CreateTopicResult {
-  success: boolean;
-  threadId?: number;
-  error?: string;
-}
-
 /**
- * Create a new forum topic for a client
- * Topic name format: "Имя Клиента (@username)" or "Имя Клиента"
- */
-async function createForumTopicForClient(
-  clientName: string,
-  username?: string | null
-): Promise<CreateTopicResult> {
-  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_ADMIN_GROUP_ID) {
-    console.log('[BOOKING] Forum topic creation skipped - not configured');
-    return { success: false, error: 'Forum not configured' };
-  }
-
-  try {
-    // Format topic name: "Имя (@username)" or just "Имя"
-    let topicName = clientName;
-    if (username) {
-      topicName += ` (@${username})`;
-    }
-    // Telegram limit for topic name is 128 chars
-    topicName = topicName.slice(0, 128);
-
-    console.log(`[BOOKING] Creating forum topic: "${topicName}"`);
-
-    const response = await fetch(
-      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/createForumTopic`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: TELEGRAM_ADMIN_GROUP_ID,
-          name: topicName,
-          icon_color: 0x6FB9F0, // Light blue
-        }),
-      }
-    );
-
-    const result = await response.json();
-
-    if (!result.ok) {
-      console.error('[BOOKING] Failed to create forum topic:', result);
-      return { success: false, error: result.description };
-    }
-
-    const threadId = result.result.message_thread_id;
-    console.log(`[BOOKING] Forum topic created successfully, thread_id: ${threadId}`);
-
-    return { success: true, threadId };
-  } catch (error) {
-    console.error('[BOOKING] Error creating forum topic:', error);
-    return { success: false, error: String(error) };
-  }
-}
-
-/**
- * Save thread_id to telegram_threads table
- */
-async function saveThreadToDb(
-  supabase: ReturnType<typeof getAdminClient>,
-  profileId: string,
-  threadId: number,
-  clientName: string,
-  phone: string
-): Promise<void> {
-  try {
-    // Upsert to handle both new and existing records
-    const { error } = await supabase.from('telegram_threads').upsert(
-      {
-        profile_id: profileId,
-        thread_id: threadId,
-        first_name: clientName,
-        phone: phone.replace(/\D/g, ''), // Normalize phone
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      },
-      {
-        onConflict: 'profile_id',
-        ignoreDuplicates: false,
-      }
-    );
-
-    if (error) {
-      console.error('[BOOKING] Error saving thread to DB:', error);
-    } else {
-      console.log(`[BOOKING] Thread ${threadId} saved for profile ${profileId}`);
-    }
-  } catch (error) {
-    console.error('[BOOKING] Error in saveThreadToDb:', error);
-  }
-}
-
-/**
- * Get or create forum topic for a client
- * Returns thread_id or null (fallback to General)
+ * Find an existing forum topic for a client (by profile_id, then by phone).
+ * Returns thread_id or null (fallback to General/admin chat).
+ *
+ * NOTE: This never CREATES a topic. Personal topics are keyed by
+ * telegram_user_id (the telegram_threads primary key), which is only known
+ * once the user starts the bot. Creating a topic from the web booking path
+ * would produce an unlinkable orphan row and a duplicate topic per booking.
  */
 async function getOrCreateClientThread(
   supabase: ReturnType<typeof getAdminClient>,
@@ -152,51 +94,42 @@ async function getOrCreateClientThread(
     return existingThread.thread_id;
   }
 
-  // 2. Try to find by phone (legacy records)
+  // 2. Try to find by phone (legacy records). Match the last 9 digits in the
+  //    database via a suffix LIKE instead of scanning the whole table in JS.
   const normalizedPhone = phone.replace(/\D/g, '');
   if (normalizedPhone.length >= 9) {
     const phoneLastDigits = normalizedPhone.slice(-9);
 
-    const { data: threads } = await supabase
+    const { data: thread } = await supabase
       .from('telegram_threads')
-      .select('thread_id, phone, profile_id')
-      .not('phone', 'is', null);
+      .select('thread_id, profile_id')
+      .like('phone', `%${phoneLastDigits}`)
+      .limit(1)
+      .maybeSingle();
 
-    if (threads) {
-      for (const thread of threads) {
-        if (thread.phone) {
-          const threadLastDigits = thread.phone.replace(/\D/g, '').slice(-9);
-          if (phoneLastDigits === threadLastDigits) {
-            console.log(`[BOOKING] Found thread by phone: ${thread.thread_id}`);
+    if (thread?.thread_id) {
+      console.log(`[BOOKING] Found thread by phone: ${thread.thread_id}`);
 
-            // Update record with profile_id if not set
-            if (!thread.profile_id) {
-              await supabase
-                .from('telegram_threads')
-                .update({ profile_id: profileId, updated_at: new Date().toISOString() })
-                .eq('thread_id', thread.thread_id);
-            }
-
-            return thread.thread_id;
-          }
-        }
+      // Update record with profile_id if not set
+      if (!thread.profile_id) {
+        await supabase
+          .from('telegram_threads')
+          .update({ profile_id: profileId, updated_at: new Date().toISOString() })
+          .eq('thread_id', thread.thread_id);
       }
+
+      return thread.thread_id;
     }
   }
 
-  // 3. No existing thread - create a new one
-  console.log(`[BOOKING] No thread found for profile ${profileId}, creating new topic...`);
-
-  const createResult = await createForumTopicForClient(clientName);
-
-  if (createResult.success && createResult.threadId) {
-    // Save to DB
-    await saveThreadToDb(supabase, profileId, createResult.threadId, clientName, phone);
-    return createResult.threadId;
-  }
-
-  // 4. Fallback - topic creation failed
-  console.log('[BOOKING] Topic creation failed, falling back to General');
+  // 3. No existing thread found.
+  // We intentionally DO NOT create a forum topic here: a personal topic is keyed
+  // by telegram_user_id (the table's primary key), which is unknown for a web
+  // booking. Creating one would require an orphan row that can never be linked
+  // back to the user and would spawn a duplicate topic on every booking.
+  // The personal topic is created by the bot itself when the user runs /start.
+  // Until then, notifications fall back to the General/admin chat.
+  console.log(`[BOOKING] No thread for profile ${profileId}, falling back to General`);
   return null;
 }
 
@@ -355,6 +288,17 @@ async function sendTelegramNotification(
 
 export async function POST(request: NextRequest) {
   try {
+    // ============================================
+    // RATE LIMITING (per IP)
+    // ============================================
+    const clientIp = getClientIp(request);
+    if (isBookingRateLimited(clientIp)) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again in a minute.' },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
 
     // Validate with Zod
@@ -367,14 +311,27 @@ export async function POST(request: NextRequest) {
     }
 
     const data = validationResult.data;
+
+    // ============================================
+    // SERVER-SIDE PRICE CALCULATION (never trust client total)
+    // The client-supplied totalPrice is ignored; we recompute authoritatively.
+    // ============================================
+    const bookingDays = calculateDays(new Date(data.startDate), new Date(data.endDate));
+    const totalPrice = calculateTotalPrice(data.serviceType, bookingDays).total;
+
     const supabaseAdmin = getAdminClient();
+
+    // Release capacity held by abandoned pending bookings (best-effort)
+    await supabaseAdmin.rpc('expire_stale_pending_bookings').then(
+      () => {},
+      (e: unknown) => console.error('[BOOKING] expire_stale_pending failed:', e)
+    );
 
     // ============================================
     // DOUBLE CHECK AVAILABILITY (Race condition protection)
     // ============================================
 
-    // Using type assertion as the function may not exist yet in DB
-    const { data: availabilityCheck, error: availError } = await (supabaseAdmin.rpc as Function)(
+    const { data: availabilityCheck, error: availError } = await supabaseAdmin.rpc(
       'check_booking_availability',
       {
         p_start_date: data.startDate,
@@ -404,16 +361,20 @@ export async function POST(request: NextRequest) {
 
     const { data: existingProfile } = await supabaseAdmin
       .from('profiles')
-      .select('id')
+      .select('id, auth_user_id')
       .eq('phone', data.phone)
       .single();
 
     if (existingProfile) {
-      // Update existing profile name if different
-      await supabaseAdmin
-        .from('profiles')
-        .update({ full_name: data.fullName })
-        .eq('id', existingProfile.id);
+      // Only update the name for GUEST profiles (no linked auth account).
+      // Never let an anonymous booking rename a registered user's profile just
+      // by knowing their phone number.
+      if (!existingProfile.auth_user_id) {
+        await supabaseAdmin
+          .from('profiles')
+          .update({ full_name: data.fullName })
+          .eq('id', existingProfile.id);
+      }
 
       profileId = existingProfile.id;
     } else {
@@ -500,7 +461,7 @@ export async function POST(request: NextRequest) {
         end_date: data.endDate,
         service_type: data.serviceType,
         payment_method: data.paymentMethod,
-        total_price: data.totalPrice,
+        total_price: totalPrice,
         notes: data.notes || null,
         status: 'pending',
       })
@@ -531,6 +492,7 @@ export async function POST(request: NextRequest) {
     const message = formatTelegramMessage(
       {
         ...data,
+        totalPrice, // server-computed authoritative price
         petAge: data.petAge ? parseInt(data.petAge, 10) : undefined,
       },
       booking.id
