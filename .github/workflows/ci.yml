@@ -14,6 +14,10 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: dummy-anon-key
       SUPABASE_SERVICE_ROLE_KEY: dummy-service-role-key
+      # grammY's Bot() throws on an empty token at module load; the bot makes
+      # no network calls during build, so a dummy non-empty token is enough.
+      TELEGRAM_BOT_TOKEN: "123456:dummy-token-for-build"
+      TELEGRAM_ADMIN_GROUP_ID: "-1000000000000"
     steps:
       - uses: actions/checkout@v4
 
