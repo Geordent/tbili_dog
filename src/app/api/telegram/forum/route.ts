@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { Bot, webhookCallback, GrammyError, HttpError, InputFile } from 'grammy';
-import type { Message, Update } from 'grammy/types';
+import type { Message } from 'grammy/types';
 import ExcelJS from 'exceljs';
 import { LRUCache } from 'lru-cache';
 import {
@@ -109,19 +109,6 @@ function getSupabaseAdmin() {
 // ============================================
 // TYPES
 // ============================================
-
-interface ThreadRecord {
-  telegram_user_id: number;
-  thread_id: number;
-  username: string | null;
-  first_name: string;
-  last_name: string | null;
-}
-
-interface TelegramApiError {
-  error_code: number;
-  description: string;
-}
 
 // Error codes that indicate thread doesn't exist
 const THREAD_NOT_FOUND_ERRORS = [

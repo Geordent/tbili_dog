@@ -558,7 +558,7 @@ export async function POST(request: NextRequest) {
 // GET BOOKINGS (for authenticated users)
 // ============================================
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const supabase = await createSupabaseServer();
 

@@ -13,7 +13,6 @@ interface MobileMenuProps {
 }
 
 export default function MobileMenu({
-  variant = 'landing',
   phone = '+995 555 123 456',
 }: MobileMenuProps) {
   const t = useTranslations();
