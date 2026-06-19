@@ -103,7 +103,7 @@ export default function DashboardContent({
   user,
   profile: initialProfile,
   pets: initialPets,
-  bookings,
+  bookings: initialBookings,
 }: DashboardContentProps) {
   const t = useTranslations();
   const router = useRouter();
@@ -132,6 +132,31 @@ export default function DashboardContent({
   // Mobile menu state
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [connectingTelegram, setConnectingTelegram] = useState(false);
+  const [bookings, setBookings] = useState<Booking[]>(initialBookings);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  // Cancel own booking (future, still-active bookings only)
+  const handleCancelBooking = async (id: string) => {
+    if (cancellingId) return;
+    if (!window.confirm(t('dashboard.cancelConfirm'))) return;
+    setCancellingId(id);
+    setError('');
+    try {
+      const res = await fetch(`/api/bookings/${id}/cancel`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || t('errors.somethingWrong'));
+        return;
+      }
+      setBookings((prev) =>
+        prev.map((b) => (b.id === id ? { ...b, status: 'cancelled' } : b))
+      );
+    } catch {
+      setError(t('errors.somethingWrong'));
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   // Generate a one-time Telegram connect link and open it
   const handleConnectTelegram = async () => {
@@ -552,6 +577,17 @@ export default function DashboardContent({
                           </span>
                         </div>
                       </div>
+                      {(booking.status === 'pending' || booking.status === 'confirmed') && (
+                        <div className="mt-3 pt-3 border-t border-gray-100 flex justify-end">
+                          <button
+                            onClick={() => handleCancelBooking(booking.id)}
+                            disabled={cancellingId === booking.id}
+                            className="text-sm text-red-500 hover:text-red-600 disabled:text-red-300 font-medium"
+                          >
+                            {cancellingId === booking.id ? '…' : t('dashboard.cancelBooking')}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
