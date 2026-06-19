@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { phoneRegex } from '@/lib/validations';
 
 // Untyped client for flexible operations
 async function getAuthenticatedUser() {
@@ -23,7 +24,7 @@ function getAdminClient() {
 
 const updateProfileSchema = z.object({
   fullName: z.string().min(2).max(100),
-  phone: z.string().min(5).max(20), // More flexible phone validation
+  phone: z.string().min(1).max(20).regex(phoneRegex, 'Invalid phone number'),
 });
 
 // GET current user's profile
@@ -129,27 +130,21 @@ export async function PUT(request: NextRequest) {
       const phoneLastDigits = normalizedPhone.slice(-9);
 
       try {
-        // Find telegram_threads with matching phone (last 9 digits)
-        const { data: threads } = await supabase
+        // Find a telegram_thread whose phone ends with the same last 9 digits,
+        // matching in the database instead of scanning the whole table in JS.
+        const { data: matchedThread } = await supabase
           .from('telegram_threads')
-          .select('telegram_user_id, phone')
-          .not('phone', 'is', null);
+          .select('telegram_user_id')
+          .like('phone', `%${phoneLastDigits}`)
+          .limit(1)
+          .maybeSingle();
 
-        if (threads) {
-          for (const thread of threads) {
-            if (thread.phone) {
-              const threadPhone = thread.phone.replace(/\D/g, '');
-              if (threadPhone.slice(-9) === phoneLastDigits) {
-                // Found matching thread - link profile
-                await supabase
-                  .from('telegram_threads')
-                  .update({ profile_id: profile.id })
-                  .eq('telegram_user_id', thread.telegram_user_id);
-                console.log(`[PROFILE] Linked profile ${profile.id} to telegram thread`);
-                break;
-              }
-            }
-          }
+        if (matchedThread) {
+          await supabase
+            .from('telegram_threads')
+            .update({ profile_id: profile.id })
+            .eq('telegram_user_id', matchedThread.telegram_user_id);
+          console.log(`[PROFILE] Linked profile ${profile.id} to telegram thread`);
         }
 
         // Also try to update telegram_threads if user's phone is there but profile not linked

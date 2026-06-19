@@ -5,7 +5,7 @@
 import { z } from 'zod';
 
 // Phone regex: supports Georgian (+995), Russian (+7), and international formats
-const phoneRegex = /^[\+]?[(]?[0-9]{3}[)]?[-\s\.]?[0-9]{3}[-\s\.]?[0-9]{4,6}$/;
+export const phoneRegex = /^[\+]?[(]?[0-9]{3}[)]?[-\s\.]?[0-9]{3}[-\s\.]?[0-9]{4,6}$/;
 
 // ============================================
 // BOOKING FORM SCHEMA
