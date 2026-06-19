@@ -9,6 +9,7 @@ import { LRUCache } from 'lru-cache';
 import { createSupabaseServer } from '@/lib/supabase/server';
 import { bookingFormSchema } from '@/lib/validations';
 import { getServiceName, calculateDays, calculateTotalPrice } from '@/config/pricing';
+import { getPricingConfig } from '@/lib/settings';
 
 // ============================================
 // RATE LIMITING (public endpoint - keyed by client IP)
@@ -316,8 +317,9 @@ export async function POST(request: NextRequest) {
     // SERVER-SIDE PRICE CALCULATION (never trust client total)
     // The client-supplied totalPrice is ignored; we recompute authoritatively.
     // ============================================
+    const pricingConfig = await getPricingConfig();
     const bookingDays = calculateDays(new Date(data.startDate), new Date(data.endDate));
-    const totalPrice = calculateTotalPrice(data.serviceType, bookingDays).total;
+    const totalPrice = calculateTotalPrice(data.serviceType, bookingDays, 1, pricingConfig).total;
 
     const supabaseAdmin = getAdminClient();
 

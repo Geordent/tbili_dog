@@ -6,27 +6,35 @@
 import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
 import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock, Send } from 'lucide-react';
-
-// Telegram bot link
-const TELEGRAM_BOT_LINK = 'https://t.me/TbiliDogBot';
 import BookingForm from '@/components/BookingForm';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import MobileMenu from '@/components/MobileMenu';
 import { Link } from '@/i18n/routing';
+import { getPricingConfig, getAppSettings, type AppSettings } from '@/lib/settings';
+import type { PricingConfig } from '@/config/pricing';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
 }
 
+// ISR: re-render at most once per minute so admin price/contact edits
+// appear on the (otherwise static) landing page without a redeploy.
+export const revalidate = 60;
+
 export default async function HomePage({ params }: PageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  return <HomePageContent />;
+  const [pricing, settings] = await Promise.all([getPricingConfig(), getAppSettings()]);
+
+  return <HomePageContent pricing={pricing} settings={settings} />;
 }
 
-function HomePageContent() {
+function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settings: AppSettings }) {
   const t = useTranslations();
+  const TELEGRAM_BOT_LINK = `https://t.me/${settings.contactTelegram}`;
+  const phoneHref = `tel:${settings.contactPhone.replace(/\s/g, '')}`;
+  const instagramUrl = `https://instagram.com/${settings.contactInstagram}`;
 
   return (
     <div className="min-h-screen bg-pattern">
@@ -76,12 +84,12 @@ function HomePageContent() {
               </a>
 
               <a
-                href="tel:+995555123456"
+                href={phoneHref}
                 className="hidden sm:flex items-center gap-2 px-4 py-2 bg-orange-50 hover:bg-orange-100 rounded-xl transition-colors"
               >
                 <Phone className="w-4 h-4 text-orange-500" />
                 <span className="text-sm font-medium text-orange-700">
-                  +995 555 123 456
+                  {settings.contactPhone}
                 </span>
               </a>
 
@@ -165,7 +173,7 @@ function HomePageContent() {
           </div>
 
           {/* Booking Form */}
-          <BookingForm />
+          <BookingForm pricing={pricing} />
         </div>
       </section>
 
@@ -245,8 +253,8 @@ function HomePageContent() {
               <ul className="space-y-2 text-sm text-gray-400">
                 <li className="flex items-center gap-2">
                   <Phone className="w-4 h-4" />
-                  <a href="tel:+995555123456" className="hover:text-orange-400 transition-colors">
-                    +995 555 123 456
+                  <a href={phoneHref} className="hover:text-orange-400 transition-colors">
+                    {settings.contactPhone}
                   </a>
                 </li>
                 <li className="flex items-center gap-2">
@@ -255,8 +263,8 @@ function HomePageContent() {
                 </li>
                 <li className="flex items-center gap-2">
                   <Instagram className="w-4 h-4" />
-                  <a href="https://instagram.com/tbilidog" className="hover:text-orange-400 transition-colors">
-                    @tbilidog
+                  <a href={instagramUrl} className="hover:text-orange-400 transition-colors">
+                    @{settings.contactInstagram}
                   </a>
                 </li>
                 <li className="flex items-center gap-2">

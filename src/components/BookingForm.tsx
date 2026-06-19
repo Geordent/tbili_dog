@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import {
   PRICING,
+  type PricingConfig,
   type ServiceType,
   type PaymentMethod,
   calculateTotalPrice,
@@ -79,7 +80,7 @@ const ServiceIcons: Record<ServiceType, React.ReactNode> = {
 // COMPONENT
 // ============================================
 
-export default function BookingForm() {
+export default function BookingForm({ pricing = PRICING }: { pricing?: PricingConfig }) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
   const dateLocale = dateLocales[locale] || enUS;
@@ -235,9 +236,9 @@ export default function BookingForm() {
     const days = differenceInDays(dateRange.to, dateRange.from) + 1;
     return {
       days,
-      ...calculateTotalPrice(serviceType, days, 1),
+      ...calculateTotalPrice(serviceType, days, 1, pricing),
     };
-  }, [dateRange, serviceType]);
+  }, [dateRange, serviceType, pricing]);
 
   // Update form values when date range changes
   useEffect(() => {
@@ -515,8 +516,8 @@ export default function BookingForm() {
               {t('booking.selectService')}
             </label>
             <div className="grid grid-cols-3 gap-3">
-              {(Object.keys(PRICING.services) as ServiceType[]).map((key) => {
-                const service = PRICING.services[key];
+              {(Object.keys(pricing.services) as ServiceType[]).map((key) => {
+                const service = pricing.services[key];
                 const isSelected = serviceType === key;
                 return (
                   <button
