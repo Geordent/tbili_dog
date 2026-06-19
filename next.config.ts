@@ -14,9 +14,21 @@ const nextConfig: NextConfig = {
   // Image optimization
   images: {
     remotePatterns: [
+      // Supabase Cloud storage
       {
         protocol: 'https',
         hostname: '**.supabase.co',
+      },
+      // Local / self-hosted Supabase storage (supabase start)
+      {
+        protocol: 'http',
+        hostname: '127.0.0.1',
+        port: '54321',
+      },
+      {
+        protocol: 'http',
+        hostname: 'localhost',
+        port: '54321',
       },
     ],
   },
