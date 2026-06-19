@@ -87,7 +87,8 @@
     "message": "მივიღეთ თქვენი მოთხოვნა და მალე დაგიკავშირდებით ჯავშნის დასადასტურებლად.",
     "dates": "თარიღები",
     "pet": "ცუგა",
-    "newBooking": "ახალი ჯავშანის შექმნა"
+    "newBooking": "ახალი ჯავშანის შექმნა",
+    "bookingNumber": "ჯავშნის ნომერი"
   },
   "features": {
     "title": "რატომ გვირჩევენ",
@@ -150,6 +151,8 @@
     "telegramNotifications": "Telegram შეტყობინებები",
     "connectTelegram": "Telegram-ის დაკავშირება →",
     "telegramConnected": "დაკავშირებულია",
+    "cancelBooking": "ჯავშნის გაუქმება",
+    "cancelConfirm": "გავაუქმოთ ეს ჯავშანი?",
     "bookingStatus": {
       "pending": "მოლოდინში",
       "confirmed": "დადასტურებული",

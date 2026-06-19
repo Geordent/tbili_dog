@@ -87,7 +87,8 @@
     "message": "Мы получили вашу заявку и свяжемся с вами в ближайшее время для подтверждения бронирования.",
     "dates": "Даты",
     "pet": "Питомец",
-    "newBooking": "Создать новую заявку"
+    "newBooking": "Создать новую заявку",
+    "bookingNumber": "Номер заявки"
   },
   "features": {
     "title": "Почему выбирают нас",
@@ -150,6 +151,8 @@
     "telegramNotifications": "Уведомления Telegram",
     "connectTelegram": "Подключить Telegram →",
     "telegramConnected": "Подключено",
+    "cancelBooking": "Отменить бронь",
+    "cancelConfirm": "Отменить эту бронь?",
     "bookingStatus": {
       "pending": "Ожидает подтверждения",
       "confirmed": "Подтверждено",

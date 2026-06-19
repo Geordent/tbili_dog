@@ -16,6 +16,7 @@ import {
   eachDayOfInterval,
   parseISO,
 } from 'date-fns';
+import { notifyClientBookingStatus } from '@/lib/telegram-notify';
 
 // ============================================
 // RATE LIMITING
@@ -1174,6 +1175,8 @@ bot.on('callback_query:data', async (ctx) => {
         return;
       }
 
+      await notifyClientBookingStatus(supabase, bookingId, 'confirmed');
+
       await ctx.editMessageText('✅ <b>Бронирование подтверждено!</b>', {
         parse_mode: 'HTML',
         reply_markup: {
@@ -1203,6 +1206,8 @@ bot.on('callback_query:data', async (ctx) => {
         await ctx.reply('❌ Ошибка при отмене');
         return;
       }
+
+      await notifyClientBookingStatus(supabase, bookingId, 'cancelled');
 
       await ctx.editMessageText('🚫 <b>Бронирование отменено</b>', {
         parse_mode: 'HTML',
@@ -1283,6 +1288,8 @@ bot.on('callback_query:data', async (ctx) => {
         return;
       }
 
+      await notifyClientBookingStatus(supabase, bookingId, 'confirmed');
+
       const originalText = ctx.callbackQuery.message?.text || 'Заказ';
       try {
         await ctx.editMessageText(originalText + '\n\n✅ ЗАКАЗ ПОДТВЕРЖДЁН', {
@@ -1316,6 +1323,8 @@ bot.on('callback_query:data', async (ctx) => {
         await ctx.reply('❌ Ошибка: заказ не найден');
         return;
       }
+
+      await notifyClientBookingStatus(supabase, bookingId, 'rejected');
 
       const originalText = ctx.callbackQuery.message?.text || 'Заказ';
       try {

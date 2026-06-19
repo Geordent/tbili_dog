@@ -87,7 +87,8 @@
     "message": "We received your request and will contact you soon to confirm the booking.",
     "dates": "Dates",
     "pet": "Pet",
-    "newBooking": "Create new booking"
+    "newBooking": "Create new booking",
+    "bookingNumber": "Booking number"
   },
   "features": {
     "title": "Why choose us",
@@ -150,6 +151,8 @@
     "telegramNotifications": "Telegram Notifications",
     "connectTelegram": "Connect Telegram →",
     "telegramConnected": "Connected",
+    "cancelBooking": "Cancel booking",
+    "cancelConfirm": "Cancel this booking?",
     "bookingStatus": {
       "pending": "Pending",
       "confirmed": "Confirmed",
