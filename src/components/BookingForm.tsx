@@ -850,8 +850,10 @@ export default function BookingForm({
               {t('booking.paymentMethod')}
             </label>
             <div className="grid grid-cols-2 gap-3">
-              {(Object.keys(PRICING.paymentMethods) as PaymentMethod[]).map(
-                (method) => {
+              {(Object.keys(PRICING.paymentMethods) as PaymentMethod[])
+                // Card payment temporarily hidden until online payments are wired up.
+                .filter((method) => method !== 'online')
+                .map((method) => {
                   const isSelected = paymentMethod === method;
                   const Icon = method === 'cash' ? Banknote : CreditCard;
                   return (
