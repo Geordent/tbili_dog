@@ -1590,24 +1590,15 @@ bot.catch((err) => {
 // WEBHOOK HANDLER
 // ============================================
 
-const handleUpdate = webhookCallback(bot, 'std/http');
+// grammY verifies the X-Telegram-Bot-Api-Secret-Token header against this
+// secret itself (reads the header, not the body). Passing undefined disables
+// the check (for setups without a secret).
+const handleUpdate = webhookCallback(bot, 'std/http', {
+  secretToken: WEBHOOK_SECRET || undefined,
+});
 
 export async function POST(request: NextRequest) {
   try {
-    // ============================================
-    // WEBHOOK SECRET VERIFICATION
-    // Reading a header does NOT consume the request body, so this is safe
-    // to do before handing the request to grammY's webhookCallback.
-    // ============================================
-    if (WEBHOOK_SECRET) {
-      const providedSecret = request.headers.get('x-telegram-bot-api-secret-token');
-      if (providedSecret !== WEBHOOK_SECRET) {
-        console.warn('[WEBHOOK] Rejected request with invalid secret token');
-        // Return 200 so Telegram (and probes) don't retry, but do not process.
-        return NextResponse.json({ ok: true });
-      }
-    }
-
     return await handleUpdate(request);
   } catch (error) {
     console.error('[WEBHOOK] Error:', error);

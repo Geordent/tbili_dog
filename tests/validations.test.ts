@@ -3,7 +3,7 @@ import { bookingFormSchema, phoneRegex } from '@/lib/validations';
 
 const validBooking = {
   fullName: 'Анна Иванова',
-  phone: '+995 555 123456',
+  phone: '+995 555 123 456',
   petName: 'Бобик',
   petBreed: 'Лабрадор',
   petAge: '3',
@@ -16,16 +16,19 @@ const validBooking = {
 };
 
 describe('phoneRegex', () => {
-  it('accepts common formats', () => {
+  it('accepts common human formats', () => {
+    expect(phoneRegex.test('+995 555 123 456')).toBe(true);
     expect(phoneRegex.test('+995555123456')).toBe(true);
     expect(phoneRegex.test('995555123456')).toBe(true);
-    expect(phoneRegex.test('+995 555 123456')).toBe(true);
+    expect(phoneRegex.test('+7 999 123 4567')).toBe(true);
+    expect(phoneRegex.test('(995) 555-12-34')).toBe(true);
   });
 
   it('rejects clearly invalid input', () => {
     expect(phoneRegex.test('abc')).toBe(false);
     expect(phoneRegex.test('12')).toBe(false);
     expect(phoneRegex.test('')).toBe(false);
+    expect(phoneRegex.test('++9955')).toBe(false);
   });
 });
 
