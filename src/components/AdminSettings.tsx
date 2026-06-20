@@ -5,7 +5,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { Loader2, Save, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 
 type ServiceId = 'hotel' | 'daycare' | 'grooming';
@@ -16,6 +16,7 @@ interface ServiceRow {
   min_days: number;
   active: boolean;
   sort_order: number;
+  price_on_request: boolean;
 }
 
 interface SettingsRow {
@@ -26,6 +27,7 @@ interface SettingsRow {
   contact_phone: string | null;
   contact_instagram: string | null;
   contact_telegram: string | null;
+  pricing_mode: 'fixed' | 'on_request';
 }
 
 const SERVICE_LABELS: Record<ServiceId, string> = {
@@ -48,6 +50,7 @@ export default function AdminSettings({
       ...s,
       price_per_day: Number(s.price_per_day),
       min_days: Number(s.min_days),
+      price_on_request: Boolean(s.price_on_request),
     }))
   );
   const [settings, setSettings] = useState<SettingsRow>({
@@ -58,6 +61,7 @@ export default function AdminSettings({
     contact_phone: initialSettings?.contact_phone ?? '',
     contact_instagram: initialSettings?.contact_instagram ?? '',
     contact_telegram: initialSettings?.contact_telegram ?? '',
+    pricing_mode: initialSettings?.pricing_mode === 'on_request' ? 'on_request' : 'fixed',
   });
 
   const [status, setStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
@@ -81,6 +85,7 @@ export default function AdminSettings({
             price_per_day: s.price_per_day,
             min_days: s.min_days,
             active: s.active,
+            price_on_request: s.price_on_request,
           })),
           settings: {
             week_discount: settings.week_discount,
@@ -90,6 +95,7 @@ export default function AdminSettings({
             contact_phone: settings.contact_phone ?? '',
             contact_instagram: settings.contact_instagram ?? '',
             contact_telegram: settings.contact_telegram ?? '',
+            pricing_mode: settings.pricing_mode,
           },
         }),
       });
@@ -120,23 +126,76 @@ export default function AdminSettings({
   );
 
   return (
-    <div className="min-h-screen bg-gray-50 py-10">
-      <div className="max-w-3xl mx-auto px-4">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Настройки бизнеса</h1>
-            <p className="text-sm text-gray-500">
-              {adminName ? `Администратор: ${adminName}` : 'Панель администратора'}
-            </p>
+    <div className="min-h-screen bg-pattern">
+      {/* Header — matches the main site */}
+      <header className="glass border-b border-orange-100 sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
+            <Link href="/" className="flex items-center gap-2 group">
+              <div className="w-10 h-10 bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl flex items-center justify-center shadow-lg shadow-orange-200 group-hover:shadow-orange-300 transition-shadow">
+                <span className="text-white text-xl">🐕</span>
+              </div>
+              <span className="font-bold text-gray-900 text-lg">TbiliDog</span>
+            </Link>
+            <Link
+              href="/dashboard"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 hover:text-orange-600 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>В кабинет</span>
+            </Link>
           </div>
-          <Link href="/dashboard" className="text-sm text-gray-500 hover:text-gray-700">
-            ← В кабинет
-          </Link>
+        </div>
+      </header>
+
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        {/* Title */}
+        <div className="mb-8">
+          <div className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md mb-4">
+            <Settings className="w-4 h-4 text-orange-500" />
+            <span className="text-sm font-medium text-gray-700">Панель администратора</span>
+          </div>
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-900">Настройки бизнеса</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            {adminName ? `Администратор: ${adminName}` : 'Управление ценами, скидками и контактами'}
+          </p>
         </div>
 
         {/* Services / prices */}
-        <section className="bg-white rounded-2xl shadow-sm p-6 mb-6">
+        <section className="bg-white rounded-3xl shadow-lg p-6 mb-6">
           <h2 className="font-semibold text-gray-900 mb-4">Услуги и цены</h2>
+
+          {/* Global pricing mode */}
+          <div className="mb-5 p-4 bg-orange-50/60 rounded-xl">
+            <p className="text-sm font-medium text-gray-800 mb-2">Режим цены на сайте</p>
+            <div className="flex flex-col gap-2 text-sm text-gray-700">
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="pricing_mode"
+                  checked={settings.pricing_mode === 'fixed'}
+                  onChange={() => setSettings((p) => ({ ...p, pricing_mode: 'fixed' }))}
+                  className="w-4 h-4"
+                />
+                Фиксированная — на сайте показываются рассчитанные цены
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="pricing_mode"
+                  checked={settings.pricing_mode === 'on_request'}
+                  onChange={() => setSettings((p) => ({ ...p, pricing_mode: 'on_request' }))}
+                  className="w-4 h-4"
+                />
+                Договорная — цены скрыты, клиент оставляет заявку («цена по договорённости»)
+              </label>
+            </div>
+            <p className="text-xs text-gray-400 mt-2">
+              В договорном режиме цены скрыты у всех услуг. Можно оставить общий режим
+              «фиксированная» и пометить «договорная» только у отдельных услуг ниже.
+            </p>
+          </div>
+
           <div className="space-y-4">
             {services.map((s) => (
               <div key={s.id} className="flex flex-wrap items-center gap-4 border-b border-gray-100 pb-4 last:border-0 last:pb-0">
@@ -158,13 +217,22 @@ export default function AdminSettings({
                   />
                   Активна
                 </label>
+                <label className="flex items-center gap-2 text-sm text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={s.price_on_request}
+                    onChange={(e) => updateService(s.id, { price_on_request: e.target.checked })}
+                    className="w-4 h-4"
+                  />
+                  Договорная
+                </label>
               </div>
             ))}
           </div>
         </section>
 
         {/* Discounts & capacity */}
-        <section className="bg-white rounded-2xl shadow-sm p-6 mb-6">
+        <section className="bg-white rounded-3xl shadow-lg p-6 mb-6">
           <h2 className="font-semibold text-gray-900 mb-4">Скидки и вместимость</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="flex items-center justify-between text-sm text-gray-600">
@@ -187,7 +255,7 @@ export default function AdminSettings({
         </section>
 
         {/* Contacts */}
-        <section className="bg-white rounded-2xl shadow-sm p-6 mb-6">
+        <section className="bg-white rounded-3xl shadow-lg p-6 mb-6">
           <h2 className="font-semibold text-gray-900 mb-4">Контакты (показываются на сайте)</h2>
           <div className="space-y-4">
             <label className="block text-sm text-gray-600">
@@ -209,13 +277,16 @@ export default function AdminSettings({
               />
             </label>
             <label className="block text-sm text-gray-600">
-              Telegram-бот (username без @)
+              Telegram для прямой связи (username без @)
               <input
                 type="text"
                 value={settings.contact_telegram ?? ''}
                 onChange={(e) => setSettings((p) => ({ ...p, contact_telegram: e.target.value }))}
                 className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-orange-300 outline-none"
               />
+              <span className="block mt-1 text-xs text-gray-400">
+                Личный ник ситтера — кнопки «Написать в Telegram» на сайте ведут сюда. Не ставьте сюда бота.
+              </span>
             </label>
           </div>
         </section>

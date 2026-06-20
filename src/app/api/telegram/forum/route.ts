@@ -301,6 +301,14 @@ function escapeMarkdown(text: string): string {
 }
 
 /**
+ * Escape characters for HTML parse_mode. Used for untrusted input such as
+ * public lead data (the lead form is submitted without authentication).
+ */
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
  * Normalize phone number - keep only digits
  * Examples: "+7 (999) 123-45-67" -> "79991234567"
  */
@@ -1369,6 +1377,80 @@ bot.on('callback_query:data', async (ctx) => {
       );
 
       console.log(`[CALLBACK] Contact sent for booking ${bookingId}`);
+      return;
+    }
+
+    // ========================================
+    // LEAD NOTIFICATIONS: Contact
+    // ========================================
+    if (data.startsWith('lead_contact_')) {
+      const leadId = data.replace('lead_contact_', '');
+      const leadThreadId = ctx.callbackQuery.message?.message_thread_id;
+      console.log(`[CALLBACK] Contact for lead: ${leadId}`);
+
+      await ctx.answerCallbackQuery({ text: '📞 Загружаем...' });
+
+      const { data: lead, error } = await supabase
+        .from('leads')
+        .select('full_name, phone, telegram_username')
+        .eq('id', leadId)
+        .single();
+
+      if (error || !lead) {
+        await ctx.reply('❌ Заявка не найдена', { message_thread_id: leadThreadId });
+        return;
+      }
+
+      const clientPhone = lead.phone || 'Не указан';
+      const phoneLink = lead.phone
+        ? `<a href="tel:${lead.phone.replace(/\s/g, '')}">${escapeHtml(clientPhone)}</a>`
+        : clientPhone;
+      const tgLine = lead.telegram_username
+        ? `\n💬 <b>Telegram:</b> @${escapeHtml(lead.telegram_username.replace(/^@/, ''))}`
+        : '';
+
+      await ctx.api.sendMessage(ctx.chat!.id,
+        `📞 <b>Контакт по заявке</b>\n\n` +
+        `👤 <b>Имя:</b> ${escapeHtml(lead.full_name || 'Клиент')}\n` +
+        `📱 <b>Телефон:</b> ${phoneLink}${tgLine}`,
+        { parse_mode: 'HTML', message_thread_id: leadThreadId }
+      );
+
+      console.log(`[CALLBACK] Contact sent for lead ${leadId}`);
+      return;
+    }
+
+    // ========================================
+    // LEAD NOTIFICATIONS: Mark handled
+    // ========================================
+    if (data.startsWith('lead_done_')) {
+      const leadId = data.replace('lead_done_', '');
+      console.log(`[CALLBACK] Mark lead handled: ${leadId}`);
+
+      await ctx.answerCallbackQuery({ text: '✅ Отмечаем...' });
+
+      const { error } = await supabase
+        .from('leads')
+        .update({ status: 'closed' })
+        .eq('id', leadId);
+
+      if (error) {
+        await ctx.reply('❌ Ошибка: заявка не найдена');
+        return;
+      }
+
+      const originalText = ctx.callbackQuery.message?.text || 'Заявка';
+      try {
+        await ctx.editMessageText(originalText + '\n\n✅ ОБРАБОТАНО', {
+          reply_markup: undefined,
+        });
+      } catch {
+        await ctx.reply('✅ Заявка обработана', {
+          message_thread_id: ctx.callbackQuery.message?.message_thread_id,
+        });
+      }
+
+      console.log(`[CALLBACK] Lead ${leadId} marked handled`);
       return;
     }
 

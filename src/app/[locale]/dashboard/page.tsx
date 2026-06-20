@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { createClient } from '@supabase/supabase-js';
 import { createSupabaseServer } from '@/lib/supabase/server';
+import { getAdminContext } from '@/lib/admin';
 import DashboardContent from './DashboardContent';
 
 // Untyped admin client for flexible operations
@@ -85,6 +86,9 @@ export default async function DashboardPage({ params }: PageProps) {
   const typedProfile = finalProfile as import('@/lib/supabase/types').Database['public']['Tables']['profiles']['Row'] | null;
   const profileId = typedProfile?.id;
 
+  // Is the current user an admin? (same source of truth as the /admin gate)
+  const isAdmin = !!(await getAdminContext());
+
   // Fetch pets using profile.id
   const { data: pets } = profileId
     ? await supabase.from('pets').select('*').eq('owner_id', profileId)
@@ -106,6 +110,7 @@ export default async function DashboardPage({ params }: PageProps) {
     <DashboardContent
       user={user}
       profile={typedProfile}
+      isAdmin={isAdmin}
       pets={(pets || []) as import('@/lib/supabase/types').Database['public']['Tables']['pets']['Row'][]}
       bookings={(bookings || []) as (import('@/lib/supabase/types').Database['public']['Tables']['bookings']['Row'] & { pet?: { name: string; breed: string | null; photo_url: string | null } })[]}
     />
