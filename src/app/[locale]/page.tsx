@@ -124,16 +124,18 @@ function HomePageContent({
 
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8 md:pt-20 md:pb-12">
           <div className="text-center max-w-3xl mx-auto mb-12">
-            {/* Badge */}
-            <div className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md mb-6">
-              <span className="flex h-2 w-2 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sage-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-sage-500"></span>
-              </span>
-              <span className="text-sm text-gray-600">
-                {t('hero.badge')}
-              </span>
-            </div>
+            {/* Announcement badge — admin-editable; hidden when empty */}
+            {settings.announcement.trim() && (
+              <div className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md mb-6 max-w-[calc(100vw-2rem)] sm:max-w-2xl">
+                <span className="flex h-2 w-2 relative shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sage-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-sage-500"></span>
+                </span>
+                <span className="text-sm text-gray-600 break-words">
+                  {settings.announcement}
+                </span>
+              </div>
+            )}
 
             {/* Headline */}
             <h2 className="text-4xl sm:text-5xl md:text-6xl font-bold text-gradient mb-6 leading-tight">

@@ -5,7 +5,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft } from 'lucide-react';
+import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 
 type ServiceId = 'hotel' | 'daycare' | 'grooming';
@@ -28,6 +28,7 @@ interface SettingsRow {
   contact_instagram: string | null;
   contact_telegram: string | null;
   pricing_mode: 'fixed' | 'on_request';
+  announcement: string | null;
 }
 
 const SERVICE_LABELS: Record<ServiceId, string> = {
@@ -36,14 +37,29 @@ const SERVICE_LABELS: Record<ServiceId, string> = {
   grooming: 'Груминг',
 };
 
+// Keep in sync with the server-side cap (admin/settings route) and the hero
+// badge layout. Enough for a short multilingual announcement, short enough not
+// to break the badge on mobile.
+const ANNOUNCEMENT_MAX = 120;
+
+interface AdminItem {
+  profileId: string;
+  email: string;
+  fullName: string | null;
+}
+
 export default function AdminSettings({
   initialServices,
   initialSettings,
   adminName,
+  initialAdmins,
+  selfProfileId,
 }: {
   initialServices: ServiceRow[];
   initialSettings: SettingsRow | null;
   adminName: string | null;
+  initialAdmins: AdminItem[];
+  selfProfileId: string;
 }) {
   const [services, setServices] = useState<ServiceRow[]>(
     initialServices.map((s) => ({
@@ -62,10 +78,58 @@ export default function AdminSettings({
     contact_instagram: initialSettings?.contact_instagram ?? '',
     contact_telegram: initialSettings?.contact_telegram ?? '',
     pricing_mode: initialSettings?.pricing_mode === 'on_request' ? 'on_request' : 'fixed',
+    announcement: initialSettings?.announcement ?? '',
   });
 
   const [status, setStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+
+  // --- Admin management (immediate actions, separate from the Save button) ---
+  const [admins, setAdmins] = useState<AdminItem[]>(initialAdmins);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [adminError, setAdminError] = useState('');
+
+  const addAdmin = async () => {
+    if (adminBusy || !newAdminEmail.trim()) return;
+    setAdminBusy(true);
+    setAdminError('');
+    try {
+      const res = await fetch('/api/admin/admins', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: newAdminEmail.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Не удалось добавить');
+      setAdmins(data.admins);
+      setNewAdminEmail('');
+    } catch (e) {
+      setAdminError(e instanceof Error ? e.message : 'Не удалось добавить');
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const removeAdmin = async (profileId: string) => {
+    if (adminBusy) return;
+    setAdminBusy(true);
+    setAdminError('');
+    try {
+      const res = await fetch('/api/admin/admins', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profileId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Не удалось удалить');
+      setAdmins(data.admins);
+    } catch (e) {
+      setAdminError(e instanceof Error ? e.message : 'Не удалось удалить');
+    } finally {
+      setAdminBusy(false);
+    }
+  };
 
   const updateService = (id: ServiceId, patch: Partial<ServiceRow>) => {
     setServices((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
@@ -96,6 +160,7 @@ export default function AdminSettings({
             contact_instagram: settings.contact_instagram ?? '',
             contact_telegram: settings.contact_telegram ?? '',
             pricing_mode: settings.pricing_mode,
+            announcement: settings.announcement ?? '',
           },
         }),
       });
@@ -289,6 +354,100 @@ export default function AdminSettings({
               </span>
             </label>
           </div>
+        </section>
+
+        {/* Announcement */}
+        <section className="bg-white rounded-3xl shadow-lg p-6 mb-6">
+          <h2 className="font-semibold text-gray-900 mb-1">Объявление на сайте</h2>
+          <p className="text-xs text-gray-400 mb-4">
+            Показывается плашкой в шапке главной страницы. Оставьте пустым, чтобы скрыть.
+          </p>
+          <textarea
+            value={settings.announcement ?? ''}
+            onChange={(e) =>
+              setSettings((p) => ({
+                ...p,
+                announcement: e.target.value.slice(0, ANNOUNCEMENT_MAX),
+              }))
+            }
+            maxLength={ANNOUNCEMENT_MAX}
+            rows={2}
+            placeholder="Напр.: Открыта запись на февраль — осталось 2 места 🐾"
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-orange-300 outline-none resize-none"
+          />
+          <div className="mt-1 text-right text-xs text-gray-400">
+            {(settings.announcement ?? '').length}/{ANNOUNCEMENT_MAX}
+          </div>
+        </section>
+
+        {/* Admins */}
+        <section className="bg-white rounded-3xl shadow-lg p-6 mb-6">
+          <h2 className="font-semibold text-gray-900 mb-1 flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-orange-500" />
+            Администраторы
+          </h2>
+          <p className="text-xs text-gray-400 mb-4">
+            Доступ к этой панели. Добавить можно только зарегистрированного пользователя по email.
+            Последнего администратора удалить нельзя.
+          </p>
+
+          <ul className="space-y-2 mb-4">
+            {admins.map((a) => (
+              <li
+                key={a.profileId}
+                className="flex items-center justify-between gap-3 border border-gray-100 rounded-xl px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-800 truncate">
+                    {a.fullName || a.email || 'Администратор'}
+                    {a.profileId === selfProfileId && (
+                      <span className="ml-2 text-xs text-orange-600">(вы)</span>
+                    )}
+                  </p>
+                  {a.email && <p className="text-xs text-gray-400 truncate">{a.email}</p>}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeAdmin(a.profileId)}
+                  disabled={adminBusy || admins.length <= 1}
+                  title={admins.length <= 1 ? 'Нельзя удалить последнего администратора' : 'Удалить'}
+                  className="flex items-center gap-1 px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:text-gray-300 disabled:hover:bg-transparent"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="email"
+              value={newAdminEmail}
+              onChange={(e) => setNewAdminEmail(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addAdmin();
+                }
+              }}
+              placeholder="email пользователя"
+              className="flex-1 px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-orange-300 outline-none"
+            />
+            <button
+              type="button"
+              onClick={addAdmin}
+              disabled={adminBusy || !newAdminEmail.trim()}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white font-medium rounded-lg transition-colors"
+            >
+              {adminBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+              Добавить
+            </button>
+          </div>
+          {adminError && (
+            <p className="mt-2 inline-flex items-center gap-1 text-red-600 text-sm">
+              <AlertCircle className="w-4 h-4" /> {adminError}
+            </p>
+          )}
         </section>
 
         {/* Save */}

@@ -25,6 +25,8 @@ export interface AppSettings {
   contactTelegram: string;
   /** 'fixed' = show calculated prices; 'on_request' = hide, price by agreement */
   pricingMode: 'fixed' | 'on_request';
+  /** Optional admin-editable banner shown in the landing hero badge. '' = hidden. */
+  announcement: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   contactInstagram: 'tbilidog',
   contactTelegram: 'TbiliDogBot',
   pricingMode: 'fixed',
+  announcement: '',
 };
 
 export interface ServiceRow {
@@ -62,6 +65,7 @@ export async function getAppSettings(): Promise<AppSettings> {
       contactInstagram: data.contact_instagram ?? DEFAULT_SETTINGS.contactInstagram,
       contactTelegram: data.contact_telegram ?? DEFAULT_SETTINGS.contactTelegram,
       pricingMode: data.pricing_mode === 'on_request' ? 'on_request' : 'fixed',
+      announcement: data.announcement ?? DEFAULT_SETTINGS.announcement,
     };
   } catch {
     return DEFAULT_SETTINGS;

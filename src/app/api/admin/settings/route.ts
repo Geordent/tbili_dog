@@ -37,6 +37,8 @@ const settingsSchema = z.object({
     contact_telegram: z.string().max(100),
     // Global pricing mode. Defaulted for backward compatibility.
     pricing_mode: z.enum(['fixed', 'on_request']).default('fixed'),
+    // Landing hero announcement. Capped so it never breaks the badge layout.
+    announcement: z.string().max(120).default(''),
   }),
 });
 
@@ -104,6 +106,7 @@ export async function PUT(request: NextRequest) {
       contact_instagram: settings.contact_instagram,
       contact_telegram: settings.contact_telegram,
       pricing_mode: settings.pricing_mode,
+      announcement: settings.announcement,
     })
     .eq('id', 1);
 
