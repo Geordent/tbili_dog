@@ -153,7 +153,7 @@ function HomePageContent({
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-10">
               <a
                 href="#booking"
-                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-gradient-to-br from-orange-400 to-amber-500 text-white font-semibold rounded-2xl shadow-lg shadow-orange-200 hover:shadow-orange-300 transition-shadow"
+                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-gradient-to-br from-orange-400 to-amber-500 text-white font-semibold rounded-2xl shadow-lg shadow-orange-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-orange-300 active:translate-y-0 active:scale-[0.98]"
               >
                 <CalendarCheck className="w-5 h-5" />
                 {t('hero.ctaPrimary')}
@@ -162,7 +162,7 @@ function HomePageContent({
                 href={TELEGRAM_BOT_LINK}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-white text-gray-700 font-semibold rounded-2xl shadow-md hover:shadow-lg transition-shadow"
+                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-white/70 backdrop-blur-md border border-white/50 text-gray-700 font-semibold rounded-2xl shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/85 hover:shadow-lg active:translate-y-0 active:scale-[0.98]"
               >
                 <Send className="w-5 h-5 text-[#229ED9]" />
                 {t('hero.ctaSecondary')}
@@ -208,7 +208,7 @@ function HomePageContent({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {/* Feature 1 */}
-            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:shadow-lg transition-all duration-300">
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
               <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
                 <Image
                   src="/images/feature-home.webp"
@@ -225,7 +225,7 @@ function HomePageContent({
             </div>
 
             {/* Feature 2 */}
-            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:shadow-lg transition-all duration-300">
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
               <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
                 <Image
                   src="/images/feature-walks.webp"
@@ -242,7 +242,7 @@ function HomePageContent({
             </div>
 
             {/* Feature 3 */}
-            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:shadow-lg transition-all duration-300">
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
               <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
                 <Image
                   src="/images/feature-photos.webp"
