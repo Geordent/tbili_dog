@@ -181,11 +181,19 @@ export default function AdminSettings({
   ) => (
     <input
       type="number"
-      value={Number.isFinite(value) ? value : 0}
+      inputMode="numeric"
+      // Empty while editing (instead of a forced 0 that leaves a leading zero
+      // like "01" when you type over it).
+      value={Number.isFinite(value) ? value : ''}
       min={props.min}
       max={props.max}
       step={props.step ?? 1}
-      onChange={(e) => onChange(e.target.value === '' ? 0 : Number(e.target.value))}
+      onChange={(e) => onChange(e.target.value === '' ? NaN : Number(e.target.value))}
+      onBlur={(e) => {
+        // On blur, fall back to the minimum so the saved value is always valid.
+        const n = Number(e.target.value);
+        onChange(Number.isFinite(n) ? n : props.min ?? 0);
+      }}
       className="w-28 px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-orange-300 focus:border-orange-300 outline-none"
     />
   );
