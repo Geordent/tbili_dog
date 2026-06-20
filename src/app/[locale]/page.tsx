@@ -153,7 +153,7 @@ function HomePageContent({
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-10">
               <a
                 href="#booking"
-                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-gradient-to-br from-orange-400 to-amber-500 text-white font-semibold rounded-2xl shadow-lg shadow-orange-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-orange-300 active:translate-y-0 active:scale-[0.98]"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 px-8 py-4 bg-gradient-to-br from-orange-400 to-amber-500 text-white font-semibold rounded-2xl shadow-lg shadow-orange-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-orange-300 active:translate-y-0 active:scale-[0.98]"
               >
                 <CalendarCheck className="w-5 h-5" />
                 {t('hero.ctaPrimary')}
@@ -162,7 +162,7 @@ function HomePageContent({
                 href={TELEGRAM_BOT_LINK}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-white/70 backdrop-blur-md border border-white/50 text-gray-700 font-semibold rounded-2xl shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/85 hover:shadow-lg active:translate-y-0 active:scale-[0.98]"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 px-8 py-4 bg-white/70 backdrop-blur-md border border-white/50 text-gray-700 font-semibold rounded-2xl shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/85 hover:shadow-lg active:translate-y-0 active:scale-[0.98]"
               >
                 <Send className="w-5 h-5 text-[#229ED9]" />
                 {t('hero.ctaSecondary')}
@@ -276,32 +276,32 @@ function HomePageContent({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {/* Step 1 */}
             <div className="text-center">
-              <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
-                <CalendarCheck className="w-6 h-6" />
+              <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
+                <CalendarCheck className="w-9 h-9" />
+                <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">1</span>
               </div>
-              <div className="text-xs font-bold text-orange-500 mb-1">1</div>
-              <h4 className="font-bold text-gray-900 mb-2">{t('howItWorks.step1Title')}</h4>
-              <p className="text-sm text-gray-600">{t('howItWorks.step1Desc')}</p>
+              <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step1Title')}</h4>
+              <p className="text-base text-gray-600 leading-relaxed">{t('howItWorks.step1Desc')}</p>
             </div>
 
             {/* Step 2 */}
             <div className="text-center">
-              <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
-                <MessageCircle className="w-6 h-6" />
+              <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
+                <MessageCircle className="w-9 h-9" />
+                <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">2</span>
               </div>
-              <div className="text-xs font-bold text-orange-500 mb-1">2</div>
-              <h4 className="font-bold text-gray-900 mb-2">{t('howItWorks.step2Title')}</h4>
-              <p className="text-sm text-gray-600">{t('howItWorks.step2Desc')}</p>
+              <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step2Title')}</h4>
+              <p className="text-base text-gray-600 leading-relaxed">{t('howItWorks.step2Desc')}</p>
             </div>
 
             {/* Step 3 */}
             <div className="text-center">
-              <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
-                <Camera className="w-6 h-6" />
+              <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
+                <Camera className="w-9 h-9" />
+                <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">3</span>
               </div>
-              <div className="text-xs font-bold text-orange-500 mb-1">3</div>
-              <h4 className="font-bold text-gray-900 mb-2">{t('howItWorks.step3Title')}</h4>
-              <p className="text-sm text-gray-600">{t('howItWorks.step3Desc')}</p>
+              <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step3Title')}</h4>
+              <p className="text-base text-gray-600 leading-relaxed">{t('howItWorks.step3Desc')}</p>
             </div>
           </div>
         </div>
