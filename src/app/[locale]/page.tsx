@@ -195,7 +195,7 @@ function HomePageContent({
       {/* ============================================ */}
       {/* FEATURES SECTION */}
       {/* ============================================ */}
-      <section className="py-16 bg-white/50">
+      <section className="py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <h3 className="text-2xl font-bold text-gray-900 mb-2">
@@ -208,7 +208,7 @@ function HomePageContent({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {/* Feature 1 */}
-            <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-3xl p-6 text-center hover:shadow-lg transition-shadow duration-300">
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:shadow-lg transition-all duration-300">
               <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
                 <Image
                   src="/images/feature-home.webp"
@@ -225,7 +225,7 @@ function HomePageContent({
             </div>
 
             {/* Feature 2 */}
-            <div className="bg-gradient-to-br from-sage-50 to-sage-100 rounded-3xl p-6 text-center hover:shadow-lg transition-shadow duration-300">
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:shadow-lg transition-all duration-300">
               <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
                 <Image
                   src="/images/feature-walks.webp"
@@ -242,7 +242,7 @@ function HomePageContent({
             </div>
 
             {/* Feature 3 */}
-            <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-3xl p-6 text-center hover:shadow-lg transition-shadow duration-300">
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:shadow-lg transition-all duration-300">
               <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
                 <Image
                   src="/images/feature-photos.webp"
