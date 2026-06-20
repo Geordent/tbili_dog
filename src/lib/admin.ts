@@ -38,3 +38,47 @@ export async function getAdminContext(): Promise<AdminContext | null> {
 
   return { userId: user.id, profileId: profile.id, fullName: profile.full_name };
 }
+
+export interface AdminInfo {
+  profileId: string;
+  authUserId: string;
+  email: string;
+  fullName: string | null;
+}
+
+/**
+ * All profiles with role='admin', enriched with their auth email.
+ * perPage 1000 is plenty for a small team; revisit if the user base grows huge.
+ */
+export async function listAdmins(): Promise<AdminInfo[]> {
+  const db = adminDb();
+  const { data: profiles } = await db
+    .from('profiles')
+    .select('id, auth_user_id, full_name')
+    .eq('role', 'admin')
+    .order('created_at', { ascending: true });
+  if (!profiles?.length) return [];
+
+  const { data } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  const emailById = new Map<string, string>();
+  for (const u of data?.users ?? []) emailById.set(u.id, u.email ?? '');
+
+  return profiles.map((p) => ({
+    profileId: p.id as string,
+    authUserId: p.auth_user_id as string,
+    email: emailById.get(p.auth_user_id as string) ?? '',
+    fullName: (p.full_name as string | null) ?? null,
+  }));
+}
+
+/** Find a registered auth user by email (case-insensitive), or null. */
+export async function findAuthUserByEmail(
+  email: string
+): Promise<{ id: string; email: string; fullName: string | null } | null> {
+  const target = email.trim().toLowerCase();
+  const { data } = await adminDb().auth.admin.listUsers({ page: 1, perPage: 1000 });
+  const u = (data?.users ?? []).find((x) => (x.email ?? '').toLowerCase() === target);
+  if (!u) return null;
+  const meta = (u.user_metadata ?? {}) as { full_name?: string; name?: string };
+  return { id: u.id, email: u.email ?? '', fullName: meta.full_name || meta.name || null };
+}

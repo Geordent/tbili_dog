@@ -6,7 +6,7 @@
 
 import { useLocale } from 'next-intl';
 import { usePathname, useRouter } from '@/i18n/routing';
-import { locales, localeNames, localeFlags, type Locale } from '@/i18n/config';
+import { locales, localeNames, localeFlags, localeShort, type Locale } from '@/i18n/config';
 import { useState, useRef, useEffect } from 'react';
 import { Globe, ChevronDown } from 'lucide-react';
 
@@ -57,7 +57,7 @@ export default function LanguageSwitcher({
             }`}
           >
             <span className="mr-1">{localeFlags[loc]}</span>
-            {loc.toUpperCase()}
+            {localeShort[loc]}
           </button>
         ))}
       </div>
@@ -75,7 +75,7 @@ export default function LanguageSwitcher({
       >
         <Globe className="w-4 h-4 text-gray-500" />
         <span className="text-sm font-medium text-gray-700">
-          {localeFlags[locale]} {locale.toUpperCase()}
+          {localeFlags[locale]} {localeShort[locale]}
         </span>
         <ChevronDown
           className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${

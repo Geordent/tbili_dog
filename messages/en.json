@@ -28,6 +28,8 @@
     "title": "Cozy hotel for",
     "titleHighlight": "your pet",
     "subtitle": "While you travel or work — your pet rests in comfort and care. Individual approach to every guest.",
+    "ctaPrimary": "Book now",
+    "ctaSecondary": "Message on Telegram",
     "trustBadges": {
       "safety": "Safety",
       "care": "24/7 Care",
@@ -105,6 +107,16 @@
       "title": "Daily Photos",
       "description": "Daily photo and video reports in Telegram — you always know how your pet is doing"
     }
+  },
+  "howItWorks": {
+    "title": "How it works",
+    "subtitle": "Three simple steps and your pet is in good hands",
+    "step1Title": "Pick dates & service",
+    "step1Desc": "Fill out the short booking form on the site",
+    "step2Title": "We confirm the booking",
+    "step2Desc": "We'll reach out via Telegram or phone",
+    "step3Title": "Bring your pet",
+    "step3Desc": "And get daily photo and video updates"
   },
   "footer": {
     "description": "Mini-hotel for dogs in Tbilisi. Individual approach and home atmosphere.",

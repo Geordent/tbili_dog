@@ -3,14 +3,15 @@
 // TbiliDog — Main Page
 // ============================================
 
+import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
-import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock, Send } from 'lucide-react';
+import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock, Send, CalendarCheck, MessageCircle, Camera } from 'lucide-react';
 import BookingForm from '@/components/BookingForm';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import MobileMenu from '@/components/MobileMenu';
 import { Link } from '@/i18n/routing';
-import { getPricingConfig, getAppSettings, type AppSettings } from '@/lib/settings';
+import { getPricingConfig, getAppSettings, getServices, type AppSettings, type ServiceRow } from '@/lib/settings';
 import type { PricingConfig } from '@/config/pricing';
 
 interface PageProps {
@@ -25,12 +26,24 @@ export default async function HomePage({ params }: PageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [pricing, settings] = await Promise.all([getPricingConfig(), getAppSettings()]);
+  const [pricing, settings, services] = await Promise.all([
+    getPricingConfig(),
+    getAppSettings(),
+    getServices(),
+  ]);
 
-  return <HomePageContent pricing={pricing} settings={settings} />;
+  return <HomePageContent pricing={pricing} settings={settings} services={services} />;
 }
 
-function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settings: AppSettings }) {
+function HomePageContent({
+  pricing,
+  settings,
+  services,
+}: {
+  pricing: PricingConfig;
+  settings: AppSettings;
+  services: ServiceRow[];
+}) {
   const t = useTranslations();
   const TELEGRAM_BOT_LINK = `https://t.me/${settings.contactTelegram}`;
   const phoneHref = `tel:${settings.contactPhone.replace(/\s/g, '')}`;
@@ -112,16 +125,18 @@ function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settin
 
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8 md:pt-20 md:pb-12">
           <div className="text-center max-w-3xl mx-auto mb-12">
-            {/* Badge */}
-            <div className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md mb-6">
-              <span className="flex h-2 w-2 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sage-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-sage-500"></span>
-              </span>
-              <span className="text-sm text-gray-600">
-                {t('hero.badge')}
-              </span>
-            </div>
+            {/* Announcement badge — admin-editable; hidden when empty */}
+            {settings.announcement.trim() && (
+              <div className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md mb-6 max-w-[calc(100vw-2rem)] sm:max-w-2xl">
+                <span className="flex h-2 w-2 relative shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sage-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-sage-500"></span>
+                </span>
+                <span className="text-sm text-gray-600 break-words">
+                  {settings.announcement}
+                </span>
+              </div>
+            )}
 
             {/* Headline */}
             <h2 className="text-4xl sm:text-5xl md:text-6xl font-bold text-gradient mb-6 leading-tight">
@@ -133,6 +148,26 @@ function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settin
             <p className="text-lg sm:text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
               {t('hero.subtitle')}
             </p>
+
+            {/* CTA buttons */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-10">
+              <a
+                href="#booking"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 px-8 py-4 bg-gradient-to-br from-orange-400 to-amber-500 text-white font-semibold rounded-2xl shadow-lg shadow-orange-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-orange-300 active:translate-y-0 active:scale-[0.98]"
+              >
+                <CalendarCheck className="w-5 h-5" />
+                {t('hero.ctaPrimary')}
+              </a>
+              <a
+                href={TELEGRAM_BOT_LINK}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 px-8 py-4 bg-white/70 backdrop-blur-md border border-white/50 text-gray-700 font-semibold rounded-2xl shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/85 hover:shadow-lg active:translate-y-0 active:scale-[0.98]"
+              >
+                <Send className="w-5 h-5 text-[#229ED9]" />
+                {t('hero.ctaSecondary')}
+              </a>
+            </div>
 
             {/* Trust badges */}
             <div className="flex flex-wrap items-center justify-center gap-6 text-sm text-gray-500">
@@ -158,29 +193,9 @@ function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settin
       </section>
 
       {/* ============================================ */}
-      {/* BOOKING SECTION */}
-      {/* ============================================ */}
-      <section className="relative pb-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Section header */}
-          <div className="text-center mb-8">
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">
-              {t('booking.title')}
-            </h3>
-            <p className="text-gray-500">
-              {t('booking.subtitle')}
-            </p>
-          </div>
-
-          {/* Booking Form */}
-          <BookingForm pricing={pricing} />
-        </div>
-      </section>
-
-      {/* ============================================ */}
       {/* FEATURES SECTION */}
       {/* ============================================ */}
-      <section className="py-16 bg-white/50">
+      <section className="py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <h3 className="text-2xl font-bold text-gray-900 mb-2">
@@ -193,9 +208,15 @@ function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settin
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {/* Feature 1 */}
-            <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-3xl p-8 text-center hover:shadow-lg transition-shadow duration-300">
-              <div className="w-16 h-16 bg-white rounded-2xl shadow-lg flex items-center justify-center mx-auto mb-4">
-                <span className="text-3xl">🏡</span>
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
+              <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
+                <Image
+                  src="/images/feature-home.webp"
+                  alt={t('features.homeComfort.title')}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 360px"
+                  className="object-cover"
+                />
               </div>
               <h4 className="font-bold text-gray-900 mb-2">{t('features.homeComfort.title')}</h4>
               <p className="text-sm text-gray-600">
@@ -204,9 +225,15 @@ function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settin
             </div>
 
             {/* Feature 2 */}
-            <div className="bg-gradient-to-br from-sage-50 to-sage-100 rounded-3xl p-8 text-center hover:shadow-lg transition-shadow duration-300">
-              <div className="w-16 h-16 bg-white rounded-2xl shadow-lg flex items-center justify-center mx-auto mb-4">
-                <span className="text-3xl">🌳</span>
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
+              <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
+                <Image
+                  src="/images/feature-walks.webp"
+                  alt={t('features.natureWalks.title')}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 360px"
+                  className="object-cover"
+                />
               </div>
               <h4 className="font-bold text-gray-900 mb-2">{t('features.natureWalks.title')}</h4>
               <p className="text-sm text-gray-600">
@@ -215,9 +242,15 @@ function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settin
             </div>
 
             {/* Feature 3 */}
-            <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-3xl p-8 text-center hover:shadow-lg transition-shadow duration-300">
-              <div className="w-16 h-16 bg-white rounded-2xl shadow-lg flex items-center justify-center mx-auto mb-4">
-                <span className="text-3xl">📱</span>
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
+              <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
+                <Image
+                  src="/images/feature-photos.webp"
+                  alt={t('features.dailyPhotos.title')}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 360px"
+                  className="object-cover"
+                />
               </div>
               <h4 className="font-bold text-gray-900 mb-2">{t('features.dailyPhotos.title')}</h4>
               <p className="text-sm text-gray-600">
@@ -225,6 +258,70 @@ function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settin
               </p>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* ============================================ */}
+      {/* HOW IT WORKS SECTION */}
+      {/* ============================================ */}
+      <section className="py-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-12">
+            <h3 className="text-2xl font-bold text-gray-900 mb-2">
+              {t('howItWorks.title')}
+            </h3>
+            <p className="text-gray-500">{t('howItWorks.subtitle')}</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {/* Step 1 */}
+            <div className="text-center">
+              <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
+                <CalendarCheck className="w-9 h-9" />
+                <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">1</span>
+              </div>
+              <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step1Title')}</h4>
+              <p className="text-base text-gray-600 leading-relaxed">{t('howItWorks.step1Desc')}</p>
+            </div>
+
+            {/* Step 2 */}
+            <div className="text-center">
+              <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
+                <MessageCircle className="w-9 h-9" />
+                <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">2</span>
+              </div>
+              <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step2Title')}</h4>
+              <p className="text-base text-gray-600 leading-relaxed">{t('howItWorks.step2Desc')}</p>
+            </div>
+
+            {/* Step 3 */}
+            <div className="text-center">
+              <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
+                <Camera className="w-9 h-9" />
+                <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">3</span>
+              </div>
+              <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step3Title')}</h4>
+              <p className="text-base text-gray-600 leading-relaxed">{t('howItWorks.step3Desc')}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ============================================ */}
+      {/* BOOKING SECTION */}
+      {/* ============================================ */}
+      <section id="booking" className="relative pb-20 scroll-mt-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Section header */}
+          <div className="text-center mb-8">
+            <h3 className="text-2xl font-bold text-gray-900 mb-2">
+              {t('booking.title')}
+            </h3>
+            <p className="text-gray-500">{t('booking.subtitle')}</p>
+          </div>
+
+          {/* Booking Form */}
+          <BookingForm pricing={pricing} services={services} pricingMode={settings.pricingMode} />
         </div>
       </section>
 

@@ -98,7 +98,7 @@ export default function RegisterPage() {
   // Success state
   if (success) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 py-12">
+      <div className="bg-pattern min-h-screen flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-md">
           <div className="bg-white rounded-3xl shadow-xl p-8 text-center">
             <div className="w-20 h-20 bg-sage-100 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -123,7 +123,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12">
+    <div className="bg-pattern min-h-screen flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
         {/* Back link */}
         <Link

@@ -39,6 +39,7 @@ import {
   formatPrice,
 } from '@/config/pricing';
 import { bookingFormSchema, type BookingFormData } from '@/lib/validations';
+import type { ServiceRow } from '@/lib/settings';
 import type { Locale } from '@/i18n/config';
 import { Link } from '@/i18n/routing';
 
@@ -79,7 +80,15 @@ const ServiceIcons: Record<ServiceType, React.ReactNode> = {
 // COMPONENT
 // ============================================
 
-export default function BookingForm({ pricing = PRICING }: { pricing?: PricingConfig }) {
+export default function BookingForm({
+  pricing = PRICING,
+  services = [],
+  pricingMode = 'fixed',
+}: {
+  pricing?: PricingConfig;
+  services?: ServiceRow[];
+  pricingMode?: 'fixed' | 'on_request';
+}) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
   const dateLocale = dateLocales[locale] || enUS;
@@ -116,6 +125,7 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
       petName: '',
       petBreed: '',
       serviceType: 'hotel',
+      serviceTypes: ['hotel'],
       paymentMethod: 'cash',
       notes: '',
       startDate: '',
@@ -125,7 +135,28 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
   });
 
   const serviceType = watch('serviceType');
+  const serviceTypes = watch('serviceTypes') || [serviceType];
   const paymentMethod = watch('paymentMethod');
+
+  // Derived from DB-driven services: which to show + negotiable-price flags.
+  const activeServiceIds = useMemo(
+    () => new Set(services.filter((s) => s.active).map((s) => s.id)),
+    [services]
+  );
+  const servicesOnRequest = useMemo(
+    () => new Set(services.filter((s) => s.price_on_request).map((s) => s.id)),
+    [services]
+  );
+  // Services to render. Fallback to all (from static pricing) if config is empty.
+  const visibleServiceKeys = useMemo(() => {
+    const all = Object.keys(pricing.services) as ServiceType[];
+    return activeServiceIds.size === 0 ? all : all.filter((k) => activeServiceIds.has(k));
+  }, [pricing.services, activeServiceIds]);
+  // Whether the order should hide its price: global on_request mode, or ANY
+  // selected service is flagged price-on-request.
+  const selectedOnRequest =
+    pricingMode === 'on_request' ||
+    serviceTypes.some((s) => servicesOnRequest.has(s));
 
   // ============================================
   // FETCH USER DATA (if logged in)
@@ -234,11 +265,24 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
     }
 
     const days = differenceInDays(dateRange.to, dateRange.from) + 1;
-    return {
-      days,
-      ...calculateTotalPrice(serviceType, days, 1, pricing),
-    };
-  }, [dateRange, serviceType, pricing]);
+
+    // Sum each selected service. Services flagged price-on-request are excluded
+    // from the number (the whole order is shown as negotiable elsewhere).
+    const priced = serviceTypes.filter((s) => !servicesOnRequest.has(s));
+    const acc = priced.reduce(
+      (sum, s) => {
+        const r = calculateTotalPrice(s, days, 1, pricing);
+        return {
+          basePrice: sum.basePrice + r.basePrice,
+          discount: sum.discount + r.discount,
+          total: sum.total + r.total,
+        };
+      },
+      { basePrice: 0, discount: 0, total: 0 }
+    );
+
+    return { days, ...acc };
+  }, [dateRange, serviceTypes, servicesOnRequest, pricing]);
 
   // Update form values when date range changes
   useEffect(() => {
@@ -253,8 +297,19 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
   // FORM HANDLERS
   // ============================================
 
-  const handleServiceChange = (service: ServiceType) => {
-    setValue('serviceType', service);
+  // Toggle a service in the composite order. Keeps at least one selected and
+  // mirrors the first element into serviceType for backward compatibility.
+  const toggleService = (service: ServiceType) => {
+    const current = serviceTypes;
+    let next: ServiceType[];
+    if (current.includes(service)) {
+      next = current.filter((s) => s !== service);
+      if (next.length === 0) next = [service]; // never empty
+    } else {
+      next = [...current, service];
+    }
+    setValue('serviceTypes', next, { shouldValidate: true });
+    setValue('serviceType', next[0]);
   };
 
   const handlePaymentChange = (payment: PaymentMethod) => {
@@ -275,7 +330,15 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
     setServerError('');
 
     try {
-      const response = await fetch('/api/bookings', {
+      // Route the submission:
+      //  • guests (not logged in) and any negotiable-price order  -> /api/leads
+      //    (a contact request; does not hold a calendar slot)
+      //  • logged-in user with fixed price                        -> /api/bookings
+      //    (a real booking that reserves capacity)
+      const useLeads = !isLoggedIn || selectedOnRequest;
+      const endpoint = useLeads ? '/api/leads' : '/api/bookings';
+
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -293,7 +356,8 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
       }
 
       setBookingRef(
-        result.bookingRef ||
+        result.leadRef ||
+          result.bookingRef ||
           (result.bookingId ? String(result.bookingId).slice(0, 8).toUpperCase() : '')
       );
       setStatus('success');
@@ -344,7 +408,7 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
 
   if (!isLoggedIn) {
     return (
-      <div className="bg-white rounded-3xl shadow-xl p-8 md:p-12 text-center animate-fade-in">
+      <div className="bg-white/80 backdrop-blur-md border border-white/50 rounded-3xl shadow-lg p-8 md:p-12 text-center animate-fade-in">
         <div className="w-20 h-20 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-6">
           <LogIn className="w-10 h-10 text-orange-500" />
         </div>
@@ -364,7 +428,7 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
           </Link>
           <Link
             href="/auth/register"
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl transition-all"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white/70 backdrop-blur-md border border-white/50 hover:bg-white/90 text-gray-700 font-medium rounded-xl transition-all"
           >
             {t('auth.signUp')}
           </Link>
@@ -379,7 +443,7 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
 
   if (status === 'success') {
     return (
-      <div className="bg-white rounded-3xl shadow-xl p-8 md:p-12 text-center animate-fade-in">
+      <div className="bg-white/80 backdrop-blur-md border border-white/50 rounded-3xl shadow-lg p-8 md:p-12 text-center animate-fade-in">
         <div className="w-20 h-20 bg-sage-100 rounded-full flex items-center justify-center mx-auto mb-6">
           <CheckCircle2 className="w-10 h-10 text-sage-500" />
         </div>
@@ -520,26 +584,39 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
         {/* RIGHT COLUMN: FORM FIELDS */}
         {/* ============================================ */}
         <div className="bg-white rounded-3xl shadow-xl p-6 md:p-8 space-y-6">
-          {/* Service Selection */}
+          {/* Service Selection (multi-select / composite order) */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-3">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
               {t('booking.selectService')}
             </label>
-            <div className="grid grid-cols-3 gap-3">
-              {(Object.keys(pricing.services) as ServiceType[]).map((key) => {
+            <p className="text-xs text-gray-400 mb-3">
+              {locale === 'en'
+                ? 'You can choose several'
+                : locale === 'ru'
+                ? 'Можно выбрать несколько'
+                : 'შეგიძლიათ აირჩიოთ რამდენიმე'}
+            </p>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              {visibleServiceKeys.map((key) => {
                 const service = pricing.services[key];
-                const isSelected = serviceType === key;
+                const isSelected = serviceTypes.includes(key);
+                const onRequest = pricingMode === 'on_request' || servicesOnRequest.has(key);
                 return (
                   <button
                     key={key}
                     type="button"
-                    onClick={() => handleServiceChange(key)}
-                    className={`p-4 rounded-2xl border-2 transition-all duration-200 ${
+                    onClick={() => toggleService(key)}
+                    aria-pressed={isSelected}
+                    className={`relative p-3 sm:p-4 rounded-2xl border-2 transition-all duration-200 ${
                       isSelected
                         ? 'border-primary-500 bg-orange-50 shadow-md'
                         : 'border-gray-100 bg-gray-50 hover:border-orange-200 hover:bg-orange-50/50'
                     }`}
                   >
+                    {/* Checkmark badge for multi-select clarity */}
+                    {isSelected && (
+                      <CheckCircle2 className="absolute top-2 right-2 w-4 h-4 text-primary-500" />
+                    )}
                     <div
                       className={`mx-auto mb-2 ${
                         isSelected ? 'text-primary-500' : 'text-gray-400'
@@ -559,7 +636,9 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
                         isSelected ? 'text-primary-500' : 'text-gray-400'
                       }`}
                     >
-                      {service.pricePerDay} ₾/{locale === 'en' ? 'day' : locale === 'ru' ? 'день' : 'დღე'}
+                      {onRequest
+                        ? (locale === 'en' ? 'by agreement' : locale === 'ru' ? 'договорная' : 'შეთანხმებით')
+                        : `${service.pricePerDay} ₾/${locale === 'en' ? 'day' : locale === 'ru' ? 'день' : 'დღე'}`}
                     </p>
                   </button>
                 );
@@ -770,39 +849,43 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
             <label className="block text-sm font-medium text-gray-700 mb-3">
               {t('booking.paymentMethod')}
             </label>
-            <div className="grid grid-cols-2 gap-3">
-              {(Object.keys(PRICING.paymentMethods) as PaymentMethod[]).map(
-                (method) => {
-                  const isSelected = paymentMethod === method;
-                  const Icon = method === 'cash' ? Banknote : CreditCard;
-                  return (
-                    <button
-                      key={method}
-                      type="button"
-                      onClick={() => handlePaymentChange(method)}
-                      className={`flex items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-200 ${
-                        isSelected
-                          ? 'border-primary-500 bg-orange-50'
-                          : 'border-gray-100 bg-gray-50 hover:border-orange-200'
-                      }`}
-                    >
-                      <Icon
-                        className={`w-5 h-5 ${
-                          isSelected ? 'text-primary-500' : 'text-gray-400'
-                        }`}
-                      />
-                      <span
-                        className={`text-sm font-medium ${
-                          isSelected ? 'text-orange-700' : 'text-gray-600'
+            {(() => {
+              // Card payment temporarily hidden until online payments are wired up.
+              const methods = (Object.keys(PRICING.paymentMethods) as PaymentMethod[]).filter(
+                (m) => m !== 'online'
+              );
+              return (
+                <div className={`grid gap-3 ${methods.length < 2 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                  {methods.map((method) => {
+                    const isSelected = paymentMethod === method;
+                    const Icon = method === 'cash' ? Banknote : CreditCard;
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        onClick={() => handlePaymentChange(method)}
+                        className={`flex items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-200 ${
+                          isSelected
+                            ? 'border-primary-500 bg-orange-50'
+                            : 'border-gray-100 bg-gray-50 hover:border-orange-200'
                         }`}
                       >
-                        {t(`payment.${method}`)}
-                      </span>
-                    </button>
-                  );
-                }
-              )}
-            </div>
+                        <Icon
+                          className={`w-5 h-5 ${isSelected ? 'text-primary-500' : 'text-gray-400'}`}
+                        />
+                        <span
+                          className={`text-sm font-medium ${
+                            isSelected ? 'text-orange-700' : 'text-gray-600'
+                          }`}
+                        >
+                          {t(`payment.${method}`)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Notes */}
@@ -821,32 +904,55 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
 
           {/* Total and Submit */}
           <div className="pt-4 border-t border-gray-100">
-            {/* Price Calculation */}
-            {priceCalculation && (
-              <div className="mb-4 p-4 bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl">
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-sm text-gray-600">
-                    {t(`services.${serviceType}.name`)} × {priceCalculation.days} {locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'}
-                  </span>
-                  <span className="text-sm text-gray-600">
-                    {formatPrice(priceCalculation.basePrice)}
-                  </span>
-                </div>
-                {priceCalculation.discount > 0 && (
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm text-sage-600">{t('booking.discount')}</span>
-                    <span className="text-sm text-sage-600">
-                      -{formatPrice(priceCalculation.discount)}
+            {/* Negotiable price notice (global mode or per-service flag) */}
+            {selectedOnRequest ? (
+              <div className="mb-4 p-4 bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl text-center">
+                <p className="text-sm font-medium text-orange-700">
+                  {locale === 'en'
+                    ? 'Price by agreement'
+                    : locale === 'ru'
+                    ? 'Цена по договорённости'
+                    : 'ფასი შეთანხმებით'}
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  {locale === 'en'
+                    ? "Leave a request — we'll contact you to confirm the price"
+                    : locale === 'ru'
+                    ? 'Оставьте заявку — мы свяжемся для уточнения цены'
+                    : 'დატოვეთ განაცხადი — დაგიკავშირდებით ფასის დასაზუსტებლად'}
+                </p>
+              </div>
+            ) : (
+              priceCalculation && (
+                <div className="mb-4 p-4 bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl">
+                  {serviceTypes
+                    .filter((s) => !servicesOnRequest.has(s))
+                    .map((s) => (
+                      <div key={s} className="flex justify-between items-center mb-2">
+                        <span className="text-sm text-gray-600">
+                          {t(`services.${s}.name`)} × {priceCalculation.days} {locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'}
+                        </span>
+                        <span className="text-sm text-gray-600">
+                          {formatPrice(pricing.services[s].pricePerDay * priceCalculation.days)}
+                        </span>
+                      </div>
+                    ))}
+                  {priceCalculation.discount > 0 && (
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-sm text-sage-600">{t('booking.discount')}</span>
+                      <span className="text-sm text-sage-600">
+                        -{formatPrice(priceCalculation.discount)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center pt-2 border-t border-orange-200">
+                    <span className="font-bold text-gray-900">{t('booking.total')}</span>
+                    <span className="text-2xl font-bold text-primary-500">
+                      {formatPrice(priceCalculation.total)}
                     </span>
                   </div>
-                )}
-                <div className="flex justify-between items-center pt-2 border-t border-orange-200">
-                  <span className="font-bold text-gray-900">{t('booking.total')}</span>
-                  <span className="text-2xl font-bold text-primary-500">
-                    {formatPrice(priceCalculation.total)}
-                  </span>
                 </div>
-              </div>
+              )
             )}
 
             {/* Server Error */}

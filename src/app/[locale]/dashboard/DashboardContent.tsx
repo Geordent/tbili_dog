@@ -32,6 +32,7 @@ import {
   Home,
   MessageCircle,
   ExternalLink,
+  Settings,
 } from 'lucide-react';
 import Image from 'next/image';
 import type { User as AuthUser } from '@supabase/supabase-js';
@@ -46,6 +47,7 @@ type Booking = Database['public']['Tables']['bookings']['Row'] & {
 interface DashboardContentProps {
   user: AuthUser;
   profile: Profile | null;
+  isAdmin?: boolean;
   pets: Pet[];
   bookings: Booking[];
 }
@@ -102,6 +104,7 @@ function Modal({
 export default function DashboardContent({
   user,
   profile: initialProfile,
+  isAdmin = false,
   pets: initialPets,
   bookings: initialBookings,
 }: DashboardContentProps) {
@@ -353,6 +356,15 @@ export default function DashboardContent({
 
             {/* Desktop Navigation */}
             <div className="hidden md:flex items-center gap-4">
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl shadow-lg shadow-orange-200 hover:shadow-orange-300 transition-shadow"
+                >
+                  <Settings className="w-4 h-4" />
+                  <span>Админ-панель</span>
+                </Link>
+              )}
               <span className="text-sm text-gray-500">
                 {profile?.full_name || user.email}
               </span>
@@ -429,6 +441,18 @@ export default function DashboardContent({
                 <span className="font-medium">{t('nav.home')}</span>
               </Link>
             </li>
+            {isAdmin && (
+              <li>
+                <Link
+                  href="/admin"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-3 rounded-xl text-orange-600 bg-orange-50 hover:bg-orange-100 transition-colors"
+                >
+                  <Settings className="w-5 h-5" />
+                  <span className="font-medium">Админ-панель</span>
+                </Link>
+              </li>
+            )}
             <li>
               <button
                 onClick={() => {

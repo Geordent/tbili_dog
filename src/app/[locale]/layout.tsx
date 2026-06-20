@@ -22,6 +22,8 @@ const nunito = Nunito({
 
 // Metadata
 export const metadata: Metadata = {
+  // Base URL for resolving canonical/OG/Twitter image URLs.
+  metadataBase: new URL('https://tbilidog.ge'),
   title: {
     template: '%s | TbiliDog',
     default: 'TbiliDog — Dog Hotel in Tbilisi',

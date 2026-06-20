@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# local screenshots (Playwright)
+/.tmp-shots
+
 # next.js
 /.next/
 /out/
@@ -42,3 +45,6 @@ next-env.d.ts
 .idea/
 
 .vercel
+
+# generated production SQL bundle (regenerate via scripts/build-prod-bundle.js)
+/supabase/_prod_bundle.sql

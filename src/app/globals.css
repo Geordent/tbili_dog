@@ -59,6 +59,10 @@ body {
 /* ============================================
    BACKGROUND PATTERN (Fixed for mobile)
    ============================================ */
+html {
+  scroll-behavior: smooth;
+}
+
 .bg-pattern {
   position: relative;
 }

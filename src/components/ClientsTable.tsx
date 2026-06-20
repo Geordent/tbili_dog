@@ -1,0 +1,231 @@
+'use client';
+
+// ============================================
+// ClientsTable — read-only registered clients list with search
+// ============================================
+
+import { useState, useMemo } from 'react';
+import { format, parseISO } from 'date-fns';
+import {
+  Search,
+  ChevronDown,
+  Phone,
+  Send,
+  Mail,
+  PawPrint,
+  Calendar,
+  ShieldCheck,
+} from 'lucide-react';
+
+export interface ClientPet {
+  name: string;
+  breed: string | null;
+}
+
+export interface ClientBooking {
+  id: string;
+  startDate: string;
+  endDate: string;
+  service: string;
+  status: string;
+  total: number;
+}
+
+export interface ClientRow {
+  id: string;
+  fullName: string | null;
+  phone: string | null;
+  telegram: string | null;
+  email: string;
+  createdAt: string | null;
+  isAdmin: boolean;
+  pets: ClientPet[];
+  bookings: ClientBooking[];
+}
+
+const SERVICE_LABELS: Record<string, string> = {
+  hotel: 'Гостиница',
+  daycare: 'Дневной присмотр',
+  grooming: 'Груминг',
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: '⏳ Ожидает',
+  confirmed: '✅ Подтверждено',
+  rejected: '❌ Отклонено',
+  cancelled: '🚫 Отменено',
+  completed: '✔️ Завершено',
+};
+
+function fmtDate(value: string | null): string {
+  if (!value) return '—';
+  try {
+    return format(parseISO(value), 'dd.MM.yyyy');
+  } catch {
+    return value;
+  }
+}
+
+export default function ClientsTable({ clients }: { clients: ClientRow[] }) {
+  const [query, setQuery] = useState('');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter((c) =>
+      [c.fullName, c.phone, c.email, c.telegram]
+        .filter(Boolean)
+        .some((v) => (v as string).toLowerCase().includes(q))
+    );
+  }, [clients, query]);
+
+  return (
+    <div>
+      {/* Search */}
+      <div className="relative mb-4">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Поиск по имени, телефону, email или Telegram"
+          className="w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-300 outline-none"
+        />
+      </div>
+
+      <p className="text-xs text-gray-400 mb-4">
+        Клиентов: {filtered.length}
+        {query && ` из ${clients.length}`}
+      </p>
+
+      {filtered.length === 0 ? (
+        <div className="bg-white rounded-2xl shadow-sm p-8 text-center text-gray-400">
+          Ничего не найдено
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {filtered.map((c) => {
+            const isOpen = expandedId === c.id;
+            return (
+              <li key={c.id} className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                {/* Summary row */}
+                <button
+                  type="button"
+                  onClick={() => setExpandedId(isOpen ? null : c.id)}
+                  className="w-full flex items-center justify-between gap-3 p-4 text-left hover:bg-orange-50/40 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-900 truncate flex items-center gap-2">
+                      {c.fullName || 'Без имени'}
+                      {c.isAdmin && (
+                        <span className="inline-flex items-center gap-1 text-xs text-orange-600">
+                          <ShieldCheck className="w-3.5 h-3.5" /> админ
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-gray-500 truncate">
+                      {c.phone || 'телефон не указан'}
+                      {c.email ? ` · ${c.email}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4 shrink-0">
+                    <div className="hidden sm:flex items-center gap-4 text-xs text-gray-500">
+                      <span className="flex items-center gap-1">
+                        <PawPrint className="w-3.5 h-3.5" /> {c.pets.length}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Calendar className="w-3.5 h-3.5" /> {c.bookings.length}
+                      </span>
+                    </div>
+                    <ChevronDown
+                      className={`w-5 h-5 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                    />
+                  </div>
+                </button>
+
+                {/* Details */}
+                {isOpen && (
+                  <div className="px-4 pb-4 pt-1 border-t border-gray-100 space-y-4">
+                    {/* Contacts */}
+                    <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600 pt-3">
+                      {c.phone && (
+                        <span className="flex items-center gap-2">
+                          <Phone className="w-4 h-4 text-gray-400" /> {c.phone}
+                        </span>
+                      )}
+                      {c.telegram && (
+                        <span className="flex items-center gap-2">
+                          <Send className="w-4 h-4 text-gray-400" /> @{c.telegram.replace(/^@/, '')}
+                        </span>
+                      )}
+                      {c.email && (
+                        <span className="flex items-center gap-2">
+                          <Mail className="w-4 h-4 text-gray-400" /> {c.email}
+                        </span>
+                      )}
+                      <span className="flex items-center gap-2 text-gray-400">
+                        Регистрация: {fmtDate(c.createdAt)}
+                      </span>
+                    </div>
+
+                    {/* Pets */}
+                    <div>
+                      <p className="text-xs font-semibold text-gray-500 mb-2">Питомцы</p>
+                      {c.pets.length === 0 ? (
+                        <p className="text-sm text-gray-400">Нет питомцев</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {c.pets.map((p, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 rounded-lg text-sm text-gray-700"
+                            >
+                              <PawPrint className="w-3.5 h-3.5 text-orange-400" />
+                              {p.name}
+                              {p.breed ? <span className="text-gray-400">· {p.breed}</span> : null}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Bookings */}
+                    <div>
+                      <p className="text-xs font-semibold text-gray-500 mb-2">
+                        История броней ({c.bookings.length})
+                      </p>
+                      {c.bookings.length === 0 ? (
+                        <p className="text-sm text-gray-400">Броней нет</p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {c.bookings.map((b) => (
+                            <li
+                              key={b.id}
+                              className="flex flex-wrap items-center justify-between gap-2 text-sm border border-gray-100 rounded-lg px-3 py-2"
+                            >
+                              <span className="text-gray-700">
+                                {fmtDate(b.startDate)} — {fmtDate(b.endDate)}
+                              </span>
+                              <span className="text-gray-500">
+                                {SERVICE_LABELS[b.service] || b.service}
+                              </span>
+                              <span className="text-gray-500">
+                                {STATUS_LABELS[b.status] || b.status}
+                              </span>
+                              <span className="font-medium text-gray-800">{b.total} GEL</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
