@@ -10,7 +10,7 @@ import BookingForm from '@/components/BookingForm';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import MobileMenu from '@/components/MobileMenu';
 import { Link } from '@/i18n/routing';
-import { getPricingConfig, getAppSettings, type AppSettings } from '@/lib/settings';
+import { getPricingConfig, getAppSettings, getServices, type AppSettings, type ServiceRow } from '@/lib/settings';
 import type { PricingConfig } from '@/config/pricing';
 
 interface PageProps {
@@ -25,12 +25,24 @@ export default async function HomePage({ params }: PageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [pricing, settings] = await Promise.all([getPricingConfig(), getAppSettings()]);
+  const [pricing, settings, services] = await Promise.all([
+    getPricingConfig(),
+    getAppSettings(),
+    getServices(),
+  ]);
 
-  return <HomePageContent pricing={pricing} settings={settings} />;
+  return <HomePageContent pricing={pricing} settings={settings} services={services} />;
 }
 
-function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settings: AppSettings }) {
+function HomePageContent({
+  pricing,
+  settings,
+  services,
+}: {
+  pricing: PricingConfig;
+  settings: AppSettings;
+  services: ServiceRow[];
+}) {
   const t = useTranslations();
   const TELEGRAM_BOT_LINK = `https://t.me/${settings.contactTelegram}`;
   const phoneHref = `tel:${settings.contactPhone.replace(/\s/g, '')}`;
@@ -173,7 +185,7 @@ function HomePageContent({ pricing, settings }: { pricing: PricingConfig; settin
           </div>
 
           {/* Booking Form */}
-          <BookingForm pricing={pricing} />
+          <BookingForm pricing={pricing} services={services} pricingMode={settings.pricingMode} />
         </div>
       </section>
 

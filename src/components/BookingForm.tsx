@@ -39,6 +39,7 @@ import {
   formatPrice,
 } from '@/config/pricing';
 import { bookingFormSchema, type BookingFormData } from '@/lib/validations';
+import type { ServiceRow } from '@/lib/settings';
 import type { Locale } from '@/i18n/config';
 import { Link } from '@/i18n/routing';
 
@@ -79,7 +80,15 @@ const ServiceIcons: Record<ServiceType, React.ReactNode> = {
 // COMPONENT
 // ============================================
 
-export default function BookingForm({ pricing = PRICING }: { pricing?: PricingConfig }) {
+export default function BookingForm({
+  pricing = PRICING,
+  services = [],
+  pricingMode = 'fixed',
+}: {
+  pricing?: PricingConfig;
+  services?: ServiceRow[];
+  pricingMode?: 'fixed' | 'on_request';
+}) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
   const dateLocale = dateLocales[locale] || enUS;
@@ -126,6 +135,23 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
 
   const serviceType = watch('serviceType');
   const paymentMethod = watch('paymentMethod');
+
+  // Derived from DB-driven services: which to show + negotiable-price flags.
+  const activeServiceIds = useMemo(
+    () => new Set(services.filter((s) => s.active).map((s) => s.id)),
+    [services]
+  );
+  const servicesOnRequest = useMemo(
+    () => new Set(services.filter((s) => s.price_on_request).map((s) => s.id)),
+    [services]
+  );
+  // Services to render. Fallback to all (from static pricing) if config is empty.
+  const visibleServiceKeys = useMemo(() => {
+    const all = Object.keys(pricing.services) as ServiceType[];
+    return activeServiceIds.size === 0 ? all : all.filter((k) => activeServiceIds.has(k));
+  }, [pricing.services, activeServiceIds]);
+  // Whether the currently selected service should hide its price.
+  const selectedOnRequest = pricingMode === 'on_request' || servicesOnRequest.has(serviceType);
 
   // ============================================
   // FETCH USER DATA (if logged in)
@@ -526,9 +552,10 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
               {t('booking.selectService')}
             </label>
             <div className="grid grid-cols-3 gap-3">
-              {(Object.keys(pricing.services) as ServiceType[]).map((key) => {
+              {visibleServiceKeys.map((key) => {
                 const service = pricing.services[key];
                 const isSelected = serviceType === key;
+                const onRequest = pricingMode === 'on_request' || servicesOnRequest.has(key);
                 return (
                   <button
                     key={key}
@@ -559,7 +586,9 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
                         isSelected ? 'text-primary-500' : 'text-gray-400'
                       }`}
                     >
-                      {service.pricePerDay} ₾/{locale === 'en' ? 'day' : locale === 'ru' ? 'день' : 'დღე'}
+                      {onRequest
+                        ? (locale === 'en' ? 'by agreement' : locale === 'ru' ? 'договорная' : 'შეთანხმებით')
+                        : `${service.pricePerDay} ₾/${locale === 'en' ? 'day' : locale === 'ru' ? 'день' : 'დღე'}`}
                     </p>
                   </button>
                 );
@@ -821,32 +850,51 @@ export default function BookingForm({ pricing = PRICING }: { pricing?: PricingCo
 
           {/* Total and Submit */}
           <div className="pt-4 border-t border-gray-100">
-            {/* Price Calculation */}
-            {priceCalculation && (
-              <div className="mb-4 p-4 bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl">
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-sm text-gray-600">
-                    {t(`services.${serviceType}.name`)} × {priceCalculation.days} {locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'}
-                  </span>
-                  <span className="text-sm text-gray-600">
-                    {formatPrice(priceCalculation.basePrice)}
-                  </span>
-                </div>
-                {priceCalculation.discount > 0 && (
+            {/* Negotiable price notice (global mode or per-service flag) */}
+            {selectedOnRequest ? (
+              <div className="mb-4 p-4 bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl text-center">
+                <p className="text-sm font-medium text-orange-700">
+                  {locale === 'en'
+                    ? 'Price by agreement'
+                    : locale === 'ru'
+                    ? 'Цена по договорённости'
+                    : 'ფასი შეთანხმებით'}
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  {locale === 'en'
+                    ? "Leave a request — we'll contact you to confirm the price"
+                    : locale === 'ru'
+                    ? 'Оставьте заявку — мы свяжемся для уточнения цены'
+                    : 'დატოვეთ განაცხადი — დაგიკავშირდებით ფასის დასაზუსტებლად'}
+                </p>
+              </div>
+            ) : (
+              priceCalculation && (
+                <div className="mb-4 p-4 bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl">
                   <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm text-sage-600">{t('booking.discount')}</span>
-                    <span className="text-sm text-sage-600">
-                      -{formatPrice(priceCalculation.discount)}
+                    <span className="text-sm text-gray-600">
+                      {t(`services.${serviceType}.name`)} × {priceCalculation.days} {locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'}
+                    </span>
+                    <span className="text-sm text-gray-600">
+                      {formatPrice(priceCalculation.basePrice)}
                     </span>
                   </div>
-                )}
-                <div className="flex justify-between items-center pt-2 border-t border-orange-200">
-                  <span className="font-bold text-gray-900">{t('booking.total')}</span>
-                  <span className="text-2xl font-bold text-primary-500">
-                    {formatPrice(priceCalculation.total)}
-                  </span>
+                  {priceCalculation.discount > 0 && (
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-sm text-sage-600">{t('booking.discount')}</span>
+                      <span className="text-sm text-sage-600">
+                        -{formatPrice(priceCalculation.discount)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center pt-2 border-t border-orange-200">
+                    <span className="font-bold text-gray-900">{t('booking.total')}</span>
+                    <span className="text-2xl font-bold text-primary-500">
+                      {formatPrice(priceCalculation.total)}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )
             )}
 
             {/* Server Error */}
