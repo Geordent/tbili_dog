@@ -152,6 +152,7 @@ function formatTelegramMessage(
     petBreed?: string;
     petAge?: number;
     serviceType: string;
+    serviceTypes?: string[];
     paymentMethod: string;
     notes?: string;
     startDate: string;
@@ -191,7 +192,17 @@ function formatTelegramMessage(
 
 ━━━━━━━━━━━━━━━━━━━━
 
-🛎️ *Услуга:* ${escapeMarkdown(getServiceName(data.serviceType as 'hotel' | 'daycare' | 'grooming'))}
+${(() => {
+    const list =
+      data.serviceTypes && data.serviceTypes.length > 0
+        ? data.serviceTypes
+        : [data.serviceType];
+    const names = list
+      .map((s) => getServiceName(s as 'hotel' | 'daycare' | 'grooming'))
+      .join(', ');
+    const label = list.length > 1 ? 'Услуги' : 'Услуга';
+    return `🛎️ *${label}:* ${escapeMarkdown(names)}`;
+  })()}
 📅 *Даты:* ${formatDate(data.startDate)} — ${formatDate(data.endDate)} \\(${days} дн\\.\\)
 💰 *Итого:* *${escapeMarkdown(data.totalPrice)} GEL*
 
@@ -320,7 +331,16 @@ export async function POST(request: NextRequest) {
     // ============================================
     const pricingConfig = await getPricingConfig();
     const bookingDays = calculateDays(new Date(data.startDate), new Date(data.endDate));
-    const totalPrice = calculateTotalPrice(data.serviceType, bookingDays, 1, pricingConfig).total;
+    // Composite order: sum every selected service. Falls back to the single
+    // primary service for older single-service payloads.
+    const selectedServices =
+      data.serviceTypes && data.serviceTypes.length > 0
+        ? data.serviceTypes
+        : [data.serviceType];
+    const totalPrice = selectedServices.reduce(
+      (sum, s) => sum + calculateTotalPrice(s, bookingDays, 1, pricingConfig).total,
+      0
+    );
 
     const supabaseAdmin = getAdminClient();
 
@@ -463,6 +483,7 @@ export async function POST(request: NextRequest) {
         start_date: data.startDate,
         end_date: data.endDate,
         service_type: data.serviceType,
+        service_types: selectedServices,
         payment_method: data.paymentMethod,
         total_price: totalPrice,
         notes: data.notes || null,
