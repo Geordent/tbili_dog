@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# local screenshots (Playwright)
+/.tmp-shots
+
 # next.js
 /.next/
 /out/

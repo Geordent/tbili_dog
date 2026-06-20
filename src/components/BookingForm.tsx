@@ -596,7 +596,7 @@ export default function BookingForm({
                 ? 'Можно выбрать несколько'
                 : 'შეგიძლიათ აირჩიოთ რამდენიმე'}
             </p>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
               {visibleServiceKeys.map((key) => {
                 const service = pricing.services[key];
                 const isSelected = serviceTypes.includes(key);
@@ -607,7 +607,7 @@ export default function BookingForm({
                     type="button"
                     onClick={() => toggleService(key)}
                     aria-pressed={isSelected}
-                    className={`relative p-4 rounded-2xl border-2 transition-all duration-200 ${
+                    className={`relative p-3 sm:p-4 rounded-2xl border-2 transition-all duration-200 ${
                       isSelected
                         ? 'border-primary-500 bg-orange-50 shadow-md'
                         : 'border-gray-100 bg-gray-50 hover:border-orange-200 hover:bg-orange-50/50'
@@ -849,41 +849,43 @@ export default function BookingForm({
             <label className="block text-sm font-medium text-gray-700 mb-3">
               {t('booking.paymentMethod')}
             </label>
-            <div className="grid grid-cols-2 gap-3">
-              {(Object.keys(PRICING.paymentMethods) as PaymentMethod[])
-                // Card payment temporarily hidden until online payments are wired up.
-                .filter((method) => method !== 'online')
-                .map((method) => {
-                  const isSelected = paymentMethod === method;
-                  const Icon = method === 'cash' ? Banknote : CreditCard;
-                  return (
-                    <button
-                      key={method}
-                      type="button"
-                      onClick={() => handlePaymentChange(method)}
-                      className={`flex items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-200 ${
-                        isSelected
-                          ? 'border-primary-500 bg-orange-50'
-                          : 'border-gray-100 bg-gray-50 hover:border-orange-200'
-                      }`}
-                    >
-                      <Icon
-                        className={`w-5 h-5 ${
-                          isSelected ? 'text-primary-500' : 'text-gray-400'
-                        }`}
-                      />
-                      <span
-                        className={`text-sm font-medium ${
-                          isSelected ? 'text-orange-700' : 'text-gray-600'
+            {(() => {
+              // Card payment temporarily hidden until online payments are wired up.
+              const methods = (Object.keys(PRICING.paymentMethods) as PaymentMethod[]).filter(
+                (m) => m !== 'online'
+              );
+              return (
+                <div className={`grid gap-3 ${methods.length < 2 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                  {methods.map((method) => {
+                    const isSelected = paymentMethod === method;
+                    const Icon = method === 'cash' ? Banknote : CreditCard;
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        onClick={() => handlePaymentChange(method)}
+                        className={`flex items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-200 ${
+                          isSelected
+                            ? 'border-primary-500 bg-orange-50'
+                            : 'border-gray-100 bg-gray-50 hover:border-orange-200'
                         }`}
                       >
-                        {t(`payment.${method}`)}
-                      </span>
-                    </button>
-                  );
-                }
-              )}
-            </div>
+                        <Icon
+                          className={`w-5 h-5 ${isSelected ? 'text-primary-500' : 'text-gray-400'}`}
+                        />
+                        <span
+                          className={`text-sm font-medium ${
+                            isSelected ? 'text-orange-700' : 'text-gray-600'
+                          }`}
+                        >
+                          {t(`payment.${method}`)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Notes */}
