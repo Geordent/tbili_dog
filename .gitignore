@@ -45,3 +45,6 @@ next-env.d.ts
 .idea/
 
 .vercel
+
+# generated production SQL bundle (regenerate via scripts/build-prod-bundle.js)
+/supabase/_prod_bundle.sql
