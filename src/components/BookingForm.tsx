@@ -408,7 +408,7 @@ export default function BookingForm({
 
   if (!isLoggedIn) {
     return (
-      <div className="bg-white rounded-3xl shadow-xl p-8 md:p-12 text-center animate-fade-in">
+      <div className="bg-white/80 backdrop-blur-md border border-white/50 rounded-3xl shadow-lg p-8 md:p-12 text-center animate-fade-in">
         <div className="w-20 h-20 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-6">
           <LogIn className="w-10 h-10 text-orange-500" />
         </div>
@@ -428,7 +428,7 @@ export default function BookingForm({
           </Link>
           <Link
             href="/auth/register"
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl transition-all"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white/70 backdrop-blur-md border border-white/50 hover:bg-white/90 text-gray-700 font-medium rounded-xl transition-all"
           >
             {t('auth.signUp')}
           </Link>
@@ -443,7 +443,7 @@ export default function BookingForm({
 
   if (status === 'success') {
     return (
-      <div className="bg-white rounded-3xl shadow-xl p-8 md:p-12 text-center animate-fade-in">
+      <div className="bg-white/80 backdrop-blur-md border border-white/50 rounded-3xl shadow-lg p-8 md:p-12 text-center animate-fade-in">
         <div className="w-20 h-20 bg-sage-100 rounded-full flex items-center justify-center mx-auto mb-6">
           <CheckCircle2 className="w-10 h-10 text-sage-500" />
         </div>
