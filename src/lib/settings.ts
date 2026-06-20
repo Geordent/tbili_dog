@@ -23,6 +23,8 @@ export interface AppSettings {
   contactPhone: string;
   contactInstagram: string;
   contactTelegram: string;
+  /** 'fixed' = show calculated prices; 'on_request' = hide, price by agreement */
+  pricingMode: 'fixed' | 'on_request';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   contactPhone: '+995 555 123 456',
   contactInstagram: 'tbilidog',
   contactTelegram: 'TbiliDogBot',
+  pricingMode: 'fixed',
 };
 
 export interface ServiceRow {
@@ -41,6 +44,8 @@ export interface ServiceRow {
   min_days: number;
   active: boolean;
   sort_order: number;
+  /** This service is always price-on-request, even when global mode is 'fixed' */
+  price_on_request: boolean;
 }
 
 /** Global business settings (single row). Falls back to defaults on error. */
@@ -56,6 +61,7 @@ export async function getAppSettings(): Promise<AppSettings> {
       contactPhone: data.contact_phone ?? DEFAULT_SETTINGS.contactPhone,
       contactInstagram: data.contact_instagram ?? DEFAULT_SETTINGS.contactInstagram,
       contactTelegram: data.contact_telegram ?? DEFAULT_SETTINGS.contactTelegram,
+      pricingMode: data.pricing_mode === 'on_request' ? 'on_request' : 'fixed',
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -67,7 +73,7 @@ export async function getServices(): Promise<ServiceRow[]> {
   try {
     const { data } = await db()
       .from('services')
-      .select('id, price_per_day, min_days, active, sort_order')
+      .select('id, price_per_day, min_days, active, sort_order, price_on_request')
       .order('sort_order', { ascending: true });
     return (data as ServiceRow[]) ?? [];
   } catch {
