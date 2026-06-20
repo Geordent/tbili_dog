@@ -18,3 +18,10 @@ export const localeFlags: Record<Locale, string> = {
   ru: '🇷🇺',
   ka: '🇬🇪',
 };
+
+// Short labels for the language switcher button (native script for Georgian).
+export const localeShort: Record<Locale, string> = {
+  en: 'EN',
+  ru: 'RU',
+  ka: 'ქა',
+};
