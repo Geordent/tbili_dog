@@ -40,7 +40,14 @@ export const bookingFormSchema = z.object({
     .optional()
     .or(z.literal('')),
 
+  // Primary service (kept for backward compatibility with availability/stats).
   serviceType: z.enum(['hotel', 'daycare', 'grooming']),
+
+  // Composite order: one or more selected services. serviceType mirrors the
+  // first element. The form always provides a default selection.
+  serviceTypes: z
+    .array(z.enum(['hotel', 'daycare', 'grooming']))
+    .min(1, 'errors.required'),
 
   paymentMethod: z.enum(['cash', 'online']),
 

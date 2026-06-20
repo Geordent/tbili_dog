@@ -8,6 +8,7 @@ const validBooking = {
   petBreed: 'Лабрадор',
   petAge: '3',
   serviceType: 'hotel' as const,
+  serviceTypes: ['hotel'] as const,
   paymentMethod: 'cash' as const,
   notes: '',
   startDate: '2026-02-01',
@@ -49,6 +50,19 @@ describe('bookingFormSchema', () => {
 
   it('rejects an unknown service type', () => {
     const r = bookingFormSchema.safeParse({ ...validBooking, serviceType: 'spa' });
+    expect(r.success).toBe(false);
+  });
+
+  it('accepts a composite order (multiple services)', () => {
+    const r = bookingFormSchema.safeParse({
+      ...validBooking,
+      serviceTypes: ['hotel', 'grooming'],
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it('rejects an empty service selection', () => {
+    const r = bookingFormSchema.safeParse({ ...validBooking, serviceTypes: [] });
     expect(r.success).toBe(false);
   });
 });
