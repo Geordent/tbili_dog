@@ -75,7 +75,8 @@ function getInlineKeyboard(leadId: string) {
   return {
     inline_keyboard: [
       [{ text: '📞 Связаться', callback_data: `lead_contact_${leadId}` }],
-      [{ text: '✅ Обработано', callback_data: `lead_done_${leadId}` }],
+      [{ text: '✅ Оформить бронь', callback_data: `lead_book_${leadId}` }],
+      [{ text: '🚫 Закрыть заявку', callback_data: `lead_done_${leadId}` }],
     ],
   };
 }
