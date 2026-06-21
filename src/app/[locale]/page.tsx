@@ -49,8 +49,33 @@ function HomePageContent({
   const phoneHref = `tel:${settings.contactPhone.replace(/\s/g, '')}`;
   const instagramUrl = `https://instagram.com/${settings.contactInstagram}`;
 
+  // Structured data — lets Google show the business as a local result
+  // (name, location, hours, contacts) and enables rich snippets.
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'AnimalCareService',
+    name: t('common.brandName'),
+    description: t('meta.description'),
+    url: 'https://tbilidog.ge',
+    telephone: settings.contactPhone,
+    image: 'https://tbilidog.ge/opengraph-image',
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: 'Tbilisi',
+      addressCountry: 'GE',
+    },
+    areaServed: 'Tbilisi, Georgia',
+    openingHours: 'Mo-Su 10:00-20:00',
+    priceRange: '$$',
+    sameAs: [instagramUrl, TELEGRAM_BOT_LINK],
+  };
+
   return (
     <div className="min-h-screen bg-pattern">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       {/* ============================================ */}
       {/* HEADER */}
       {/* ============================================ */}
@@ -63,9 +88,9 @@ function HomePageContent({
                 <span className="text-white text-xl">🐕</span>
               </div>
               <div>
-                <h1 className="font-bold text-gray-900 text-lg leading-tight">
+                <span className="block font-bold text-gray-900 text-lg leading-tight">
                   {t('common.brandName')}
-                </h1>
+                </span>
                 <p className="text-xs text-gray-500 flex items-center gap-1">
                   <MapPin className="w-3 h-3" />
                   {t('common.location')}
@@ -138,11 +163,11 @@ function HomePageContent({
               </div>
             )}
 
-            {/* Headline */}
-            <h2 className="text-4xl sm:text-5xl md:text-6xl font-bold text-gradient mb-6 leading-tight">
+            {/* Headline — single page <h1> with the primary keyword */}
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-gradient mb-6 leading-tight">
               {t('hero.title')}{' '}
               {t('hero.titleHighlight')}
-            </h2>
+            </h1>
 
             {/* Subheadline */}
             <p className="text-lg sm:text-xl text-gray-600 mb-8 max-w-2xl mx-auto">

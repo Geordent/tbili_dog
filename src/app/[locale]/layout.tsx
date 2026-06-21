@@ -6,7 +6,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Nunito } from 'next/font/google';
 import { NextIntlClientProvider } from 'next-intl';
-import { getMessages, setRequestLocale } from 'next-intl/server';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { locales, type Locale } from '@/i18n/config';
 import AuthProvider from '@/components/AuthProvider';
@@ -20,34 +20,67 @@ const nunito = Nunito({
   weight: ['400', '500', '600', '700', '800'],
 });
 
-// Metadata
-export const metadata: Metadata = {
-  // Base URL for resolving canonical/OG/Twitter image URLs.
-  metadataBase: new URL('https://tbilidog.ge'),
-  title: {
-    template: '%s | TbiliDog',
-    default: 'TbiliDog — Dog Hotel in Tbilisi',
-  },
-  description: 'Premium dog boarding in Tbilisi with home atmosphere. Individual approach, 3 walks per day, daily photo reports.',
-  keywords: ['dog boarding', 'dog hotel', 'Tbilisi', 'pet sitting', 'Georgia'],
-  authors: [{ name: 'TbiliDog' }],
-  openGraph: {
-    title: 'TbiliDog — Cozy Dog Hotel in Tbilisi',
-    description: 'Dog boarding with home atmosphere. Book a spot for your pet!',
-    type: 'website',
-    siteName: 'TbiliDog',
-    images: ['/og-image.jpg'],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'TbiliDog — Dog Hotel',
-    description: 'Dog boarding in Tbilisi',
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
+// Maps our locale codes to OpenGraph `og:locale` values.
+const OG_LOCALE: Record<string, string> = {
+  ru: 'ru_RU',
+  en: 'en_US',
+  ka: 'ka_GE',
 };
+
+// Per-locale path (default locale `ru` has no prefix — matches localePrefix: 'as-needed').
+function localePath(locale: string) {
+  return locale === 'ru' ? '/' : `/${locale}`;
+}
+
+// Per-locale metadata: title/description/keywords come from messages/{locale}.json,
+// hreflang `alternates.languages` tells Google these are the same page in 3 languages.
+// The OG/Twitter image is supplied by the file-based `opengraph-image` convention.
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'meta' });
+
+  return {
+    // Base URL for resolving canonical/OG/Twitter image URLs.
+    metadataBase: new URL('https://tbilidog.ge'),
+    title: {
+      template: '%s | TbiliDog',
+      default: t('title'),
+    },
+    description: t('description'),
+    keywords: t('keywords').split(',').map((k) => k.trim()),
+    authors: [{ name: 'TbiliDog' }],
+    alternates: {
+      canonical: localePath(locale),
+      languages: {
+        ru: '/',
+        en: '/en',
+        ka: '/ka',
+        'x-default': '/',
+      },
+    },
+    openGraph: {
+      title: t('ogTitle'),
+      description: t('ogDescription'),
+      type: 'website',
+      siteName: 'TbiliDog',
+      locale: OG_LOCALE[locale] ?? 'ru_RU',
+      url: localePath(locale),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: t('ogTitle'),
+      description: t('ogDescription'),
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
+  };
+}
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -85,11 +118,6 @@ export default async function LocaleLayout({
 
   return (
     <html lang={locale} className={nunito.variable}>
-      <head>
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-      </head>
       <body className={`${nunito.className} antialiased bg-pattern`}>
         <NextIntlClientProvider messages={messages}>
           <AuthProvider>
