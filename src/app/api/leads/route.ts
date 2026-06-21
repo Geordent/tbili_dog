@@ -1,7 +1,8 @@
 // ============================================
-// API: Public leads (booking requests without registration)
-// Anyone can submit. Saves to `leads` and notifies the admin in Telegram.
-// Separate from /api/bookings so the authenticated flow stays untouched.
+// API: Public booking requests (no registration required)
+// Anyone can submit; creates a PENDING booking that holds the dates and
+// shows in the admin calendar ("ожидает"). Negotiable price stores 0 and is
+// shown as "по договорённости". Admin confirms/rejects in Telegram.
 // ============================================
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -71,12 +72,14 @@ function serviceName(id: ServiceType): string {
   return PRICING.services[id]?.nameRu ?? id;
 }
 
-function getInlineKeyboard(leadId: string) {
+function getInlineKeyboard(bookingId: string) {
   return {
     inline_keyboard: [
-      [{ text: '📞 Связаться', callback_data: `lead_contact_${leadId}` }],
-      [{ text: '✅ Оформить бронь', callback_data: `lead_book_${leadId}` }],
-      [{ text: '🚫 Закрыть заявку', callback_data: `lead_done_${leadId}` }],
+      [
+        { text: '✅ Подтвердить', callback_data: `confirm_${bookingId}` },
+        { text: '❌ Отклонить', callback_data: `reject_${bookingId}` },
+      ],
+      [{ text: '📞 Связаться', callback_data: `contact_${bookingId}` }],
     ],
   };
 }
@@ -179,43 +182,114 @@ export async function POST(request: NextRequest) {
         ? parseInt(String(data.petAge), 10)
         : null;
 
-    // Save the lead.
+    // A calendar hold needs dates.
+    if (!data.startDate || !data.endDate) {
+      return NextResponse.json({ error: 'Укажите даты заезда и выезда' }, { status: 400 });
+    }
+    if (data.endDate < data.startDate) {
+      return NextResponse.json({ error: 'Дата выезда раньше заезда' }, { status: 400 });
+    }
+
     const db = adminDb();
-    const { data: lead, error } = await db
-      .from('leads')
+
+    // Guest profile by phone (reused if the client already exists).
+    let profileId: string;
+    const { data: existingProfile } = await db
+      .from('profiles')
+      .select('id')
+      .eq('phone', data.phone)
+      .maybeSingle();
+    if (existingProfile) {
+      profileId = existingProfile.id;
+    } else {
+      const { data: np, error: pErr } = await db
+        .from('profiles')
+        .insert({
+          full_name: data.fullName,
+          phone: data.phone,
+          telegram_username: data.telegramUsername || null,
+        })
+        .select('id')
+        .single();
+      if (pErr || !np) {
+        console.error('[BOOKING] profile error:', pErr);
+        return NextResponse.json({ error: 'Не удалось создать клиента' }, { status: 500 });
+      }
+      profileId = np.id;
+    }
+
+    // Pet (reused by name under this profile).
+    const petName = data.petName || 'Питомец';
+    let petId: string;
+    const { data: existingPet } = await db
+      .from('pets')
+      .select('id')
+      .eq('owner_id', profileId)
+      .eq('name', petName)
+      .maybeSingle();
+    if (existingPet) {
+      petId = existingPet.id;
+    } else {
+      const { data: np, error: petErr } = await db
+        .from('pets')
+        .insert({
+          owner_id: profileId,
+          name: petName,
+          breed: data.petBreed || null,
+          age: Number.isFinite(petAge as number) ? petAge : null,
+        })
+        .select('id')
+        .single();
+      if (petErr || !np) {
+        console.error('[BOOKING] pet error:', petErr);
+        return NextResponse.json({ error: 'Не удалось сохранить питомца' }, { status: 500 });
+      }
+      petId = np.id;
+    }
+
+    // Release abandoned pending holds (>48h) so capacity self-heals.
+    await db.rpc('expire_stale_pending_bookings').then(
+      () => {},
+      (e: unknown) => console.error('[BOOKING] expire_stale_pending failed:', e)
+    );
+
+    // Pending booking — holds the dates ("ожидает") and shows in the calendar.
+    // Negotiable price stores 0 (shown as "по договорённости"); the capacity
+    // trigger (validate_booking) prevents overbooking.
+    const totalPrice = isPriceOnRequest ? 0 : estimatedPrice ?? 0;
+    const { data: booking, error: bErr } = await db
+      .from('bookings')
       .insert({
-        full_name: data.fullName,
-        phone: data.phone,
-        telegram_username: data.telegramUsername || null,
-        pet_name: data.petName || null,
-        pet_breed: data.petBreed || null,
-        pet_age: Number.isFinite(petAge as number) ? petAge : null,
-        start_date: data.startDate || null,
-        end_date: data.endDate || null,
+        user_id: profileId,
+        pet_id: petId,
+        start_date: data.startDate,
+        end_date: data.endDate,
+        service_type: chosen[0],
         service_types: chosen,
-        is_price_on_request: isPriceOnRequest,
-        estimated_price: estimatedPrice,
+        payment_method: 'cash',
+        total_price: totalPrice,
+        status: 'pending',
         notes: data.notes || null,
-        status: 'new',
       })
       .select('id')
       .single();
 
-    if (error || !lead) {
-      console.error('[LEAD] insert error:', error);
-      return NextResponse.json({ error: 'Не удалось сохранить заявку' }, { status: 500 });
+    if (bErr || !booking) {
+      const m = (bErr?.message || '').toLowerCase();
+      const noSpots = m.includes('not available') || m.includes('заняты');
+      console.error('[BOOKING] insert error:', bErr);
+      return NextResponse.json(
+        { error: noSpots ? 'На выбранные даты нет свободных мест' : 'Не удалось создать бронь' },
+        { status: noSpots ? 409 : 500 }
+      );
     }
 
     // Build admin message.
-    const ref = lead.id.slice(0, 8).toUpperCase();
+    const ref = booking.id.slice(0, 8).toUpperCase();
     const servicesLine = chosen.map((id) => `• ${esc(serviceName(id))}`).join('\n');
-    const datesLine =
-      data.startDate && data.endDate
-        ? `📅 *Даты:* ${esc(fmtDate(data.startDate))} — ${esc(fmtDate(data.endDate))}`
-        : '📅 *Даты:* по запросу';
     const priceLine = isPriceOnRequest
       ? '💰 *Цена:* по договорённости'
-      : `💰 *Ориентир:* ${esc(estimatedPrice ?? 0)} GEL`;
+      : `💰 *Сумма:* ${esc(totalPrice)} GEL`;
     const petLine = data.petName
       ? `🐾 *Питомец:* ${esc(data.petName)}${data.petBreed ? ` \\(${esc(data.petBreed)}\\)` : ''}`
       : '';
@@ -223,7 +297,7 @@ export async function POST(request: NextRequest) {
       ? `\n• Telegram: @${esc(data.telegramUsername.replace(/^@/, ''))}`
       : '';
 
-    const message = `🔔 *НОВАЯ ЗАЯВКА* \\#${esc(ref)}
+    const message = `🔔 *НОВАЯ БРОНЬ \\(ожидает\\)* \\#${esc(ref)}
 
 👤 *КЛИЕНТ:*
 • Имя: ${esc(data.fullName)}
@@ -232,18 +306,18 @@ ${petLine ? petLine + '\n' : ''}
 🛎️ *Услуги:*
 ${servicesLine}
 
-${datesLine}
+📅 *Даты:* ${esc(fmtDate(data.startDate))} — ${esc(fmtDate(data.endDate))}
 ${priceLine}
 ${data.notes ? `\n💬 *Комментарий:* ${esc(data.notes)}` : ''}`;
 
-    const tg = await notifyAdmin(message, getInlineKeyboard(lead.id));
+    const tg = await notifyAdmin(message, getInlineKeyboard(booking.id));
     if (tg.ok && tg.messageId) {
-      await db.from('leads').update({ telegram_message_id: tg.messageId }).eq('id', lead.id);
+      await db.from('bookings').update({ telegram_message_id: tg.messageId }).eq('id', booking.id);
     }
 
     return NextResponse.json({
       success: true,
-      leadRef: ref,
+      bookingRef: ref,
       isPriceOnRequest,
       estimatedPrice,
     });
