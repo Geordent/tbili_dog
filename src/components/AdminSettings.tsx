@@ -5,7 +5,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users } from 'lucide-react';
+import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users, CalendarDays } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 
 type ServiceId = 'hotel' | 'daycare' | 'grooming';
@@ -232,13 +232,22 @@ export default function AdminSettings({
           <p className="text-sm text-gray-500 mt-1">
             {adminName ? `Администратор: ${adminName}` : 'Управление ценами, скидками и контактами'}
           </p>
-          <Link
-            href="/admin/clients"
-            className="inline-flex items-center gap-2 mt-4 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl shadow-lg shadow-orange-200 hover:shadow-orange-300 transition-shadow"
-          >
-            <Users className="w-4 h-4" />
-            База клиентов
-          </Link>
+          <div className="flex flex-wrap gap-3 mt-4">
+            <Link
+              href="/admin/bookings"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl shadow-lg shadow-orange-200 hover:shadow-orange-300 transition-shadow"
+            >
+              <CalendarDays className="w-4 h-4" />
+              Брони и календарь
+            </Link>
+            <Link
+              href="/admin/clients"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl shadow-sm hover:bg-gray-50 transition-colors"
+            >
+              <Users className="w-4 h-4" />
+              База клиентов
+            </Link>
+          </div>
         </div>
 
         {/* Services / prices */}

@@ -1,0 +1,97 @@
+// ============================================
+// API: Admin single booking — edit / change status / cancel
+// Admin-only. Completed bookings are read-only.
+// ============================================
+
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { z } from 'zod';
+import { getAdminContext } from '@/lib/admin';
+import { notifyClientBookingStatus } from '@/lib/telegram-notify';
+
+function adminDb() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } }
+  );
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const patchSchema = z.object({
+  status: z.enum(['pending', 'confirmed', 'rejected', 'cancelled', 'completed']).optional(),
+  startDate: z.string().regex(DATE).optional(),
+  endDate: z.string().regex(DATE).optional(),
+  serviceType: z.enum(['hotel', 'daycare', 'grooming']).optional(),
+  totalPrice: z.union([z.number(), z.string()]).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const admin = await getAdminContext();
+  if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+
+  const { id } = await params;
+  const parsed = patchSchema.safeParse(await request.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Некорректные данные' }, { status: 400 });
+  }
+  const p = parsed.data;
+
+  const db = adminDb();
+  const { data: current } = await db
+    .from('bookings')
+    .select('id, status')
+    .eq('id', id)
+    .single();
+  if (!current) {
+    return NextResponse.json({ error: 'Бронь не найдена' }, { status: 404 });
+  }
+  if (current.status === 'completed') {
+    return NextResponse.json({ error: 'Завершённую бронь нельзя изменять' }, { status: 409 });
+  }
+
+  const update: Record<string, unknown> = {};
+  if (p.status !== undefined) update.status = p.status;
+  if (p.startDate !== undefined) update.start_date = p.startDate;
+  if (p.endDate !== undefined) update.end_date = p.endDate;
+  if (p.serviceType !== undefined) {
+    update.service_type = p.serviceType;
+    update.service_types = [p.serviceType];
+  }
+  if (p.totalPrice !== undefined && p.totalPrice !== '') {
+    const n = Number(p.totalPrice);
+    if (Number.isFinite(n)) update.total_price = n;
+  }
+  if (p.notes !== undefined) update.notes = p.notes || null;
+
+  if (Object.keys(update).length === 0) {
+    return NextResponse.json({ error: 'Нет изменений' }, { status: 400 });
+  }
+
+  const { error } = await db.from('bookings').update(update).eq('id', id);
+  if (error) {
+    const msg = (error.message || '').toLowerCase();
+    const noSpots = msg.includes('not available') || msg.includes('заняты');
+    console.error('[ADMIN BOOKING] update error:', error);
+    return NextResponse.json(
+      { error: noSpots ? 'На эти даты нет свободных мест' : 'Не удалось сохранить' },
+      { status: noSpots ? 409 : 500 }
+    );
+  }
+
+  // Notify the client on confirm/reject/cancel (best-effort; guests have no link).
+  if (p.status === 'confirmed' || p.status === 'rejected' || p.status === 'cancelled') {
+    try {
+      await notifyClientBookingStatus(db, id, p.status);
+    } catch (e) {
+      console.error('[ADMIN BOOKING] client notify failed:', e);
+    }
+  }
+
+  return NextResponse.json({ success: true });
+}

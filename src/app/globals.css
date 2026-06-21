@@ -63,6 +63,21 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Compact form input used in the admin booking calendar */
+.input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  background: #fff;
+  outline: none;
+}
+.input:focus {
+  border-color: #fdba74;
+  box-shadow: 0 0 0 2px rgba(253, 186, 116, 0.5);
+}
+
 .bg-pattern {
   position: relative;
 }
