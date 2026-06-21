@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getAdminContext } from '@/lib/admin';
 
 function getAdminClient() {
   return createClient(
@@ -35,8 +36,14 @@ export async function GET(request: NextRequest) {
       (e: unknown) => console.error('Availability: expire_stale_pending failed:', e)
     );
 
-    // If debug mode, also get booking counts
+    // If debug mode, also get booking counts.
+    // Exposes client names + pet details, so it is admin-only.
     if (debug) {
+      const admin = await getAdminContext();
+      if (!admin) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
       const { data: bookings, error: bookingsError } = await supabase
         .from('bookings')
         .select(`
