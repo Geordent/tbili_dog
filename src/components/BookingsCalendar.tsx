@@ -316,7 +316,7 @@ export default function BookingsCalendar() {
             modifiersClassNames={{
               full: 'bg-red-100 text-red-700 font-bold',
               pending: 'bg-amber-100 text-amber-800 font-bold',
-              confirmed: 'bg-sage-100 text-sage-800 font-bold',
+              confirmed: 'bg-green-200 text-green-800 font-bold',
             }}
             components={{
               DayButton(props) {
@@ -354,7 +354,7 @@ export default function BookingsCalendar() {
         {/* Legend */}
         <div className="flex flex-wrap gap-3 mt-3 text-xs text-gray-500">
           <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-200" /> ожидает</span>
-          <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-sage-200" /> подтверждено</span>
+          <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-300" /> подтверждено</span>
           <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-red-200" /> мест нет</span>
           {maxCapacity > 1 && <span>цифра — собак в день (из {maxCapacity})</span>}
         </div>
