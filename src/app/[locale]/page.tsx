@@ -359,6 +359,15 @@ function HomePageContent({
       </section>
 
       {/* ============================================ */}
+      {/* REVIEWS SECTION */}
+      {/* ============================================ */}
+      <ReviewsCarousel
+        reviews={reviews}
+        title={t('reviews.title')}
+        subtitle={t('reviews.subtitle')}
+      />
+
+      {/* ============================================ */}
       {/* BOOKING SECTION */}
       {/* ============================================ */}
       <section id="booking" className="relative pb-20 scroll-mt-20">
@@ -375,15 +384,6 @@ function HomePageContent({
           <BookingForm pricing={pricing} services={services} pricingMode={settings.pricingMode} />
         </div>
       </section>
-
-      {/* ============================================ */}
-      {/* REVIEWS SECTION */}
-      {/* ============================================ */}
-      <ReviewsCarousel
-        reviews={reviews}
-        title={t('reviews.title')}
-        subtitle={t('reviews.subtitle')}
-      />
 
       {/* ============================================ */}
       {/* FOOTER */}

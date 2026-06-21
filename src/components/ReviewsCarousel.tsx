@@ -4,7 +4,7 @@
 // ReviewsCarousel — swipeable client reviews strip for the landing page
 // ============================================
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Star, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface ReviewItem {
@@ -30,6 +30,17 @@ export default function ReviewsCarousel({
   subtitle: string;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const [hasOverflow, setHasOverflow] = useState(false);
+
+  // Show arrows only when the strip actually overflows; otherwise center it.
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const check = () => setHasOverflow(el.scrollWidth > el.clientWidth + 4);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, [reviews.length]);
 
   const scrollBy = (dir: number) => {
     trackRef.current?.scrollBy({ left: dir * 340, behavior: 'smooth' });
@@ -46,28 +57,34 @@ export default function ReviewsCarousel({
         </div>
 
         <div className="relative">
-          {/* Prev / next (desktop) */}
-          <button
-            type="button"
-            aria-label="Назад"
-            onClick={() => scrollBy(-1)}
-            className="hidden md:flex absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 items-center justify-center rounded-full bg-white shadow-md hover:shadow-lg text-gray-600 hover:text-orange-600 transition"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Вперёд"
-            onClick={() => scrollBy(1)}
-            className="hidden md:flex absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 items-center justify-center rounded-full bg-white shadow-md hover:shadow-lg text-gray-600 hover:text-orange-600 transition"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
+          {/* Prev / next (desktop) — only when the strip overflows */}
+          {hasOverflow && (
+            <>
+              <button
+                type="button"
+                aria-label="Назад"
+                onClick={() => scrollBy(-1)}
+                className="hidden md:flex absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 items-center justify-center rounded-full bg-white shadow-md hover:shadow-lg text-gray-600 hover:text-orange-600 transition"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Вперёд"
+                onClick={() => scrollBy(1)}
+                className="hidden md:flex absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 items-center justify-center rounded-full bg-white shadow-md hover:shadow-lg text-gray-600 hover:text-orange-600 transition"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </>
+          )}
 
-          <div
-            ref={trackRef}
-            className="flex gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-1 px-1"
-          >
+          {/* Centered when few cards; scrolls when it overflows */}
+          <div className="flex justify-center">
+            <div
+              ref={trackRef}
+              className="flex gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 px-1 max-w-full"
+            >
             {reviews.map((r) => (
               <article
                 key={r.id}
@@ -92,6 +109,7 @@ export default function ReviewsCarousel({
                 </div>
               </article>
             ))}
+            </div>
           </div>
         </div>
       </div>
