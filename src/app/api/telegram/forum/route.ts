@@ -1487,7 +1487,14 @@ bot.on('callback_query:data', async (ctx) => {
         .single();
       if (bErr || !booking) {
         console.error('[CALLBACK] lead->booking error:', bErr);
-        await ctx.reply('❌ Не удалось создать бронь', { message_thread_id: leadThreadId });
+        const msg = (bErr?.message || '').toLowerCase();
+        const noSpots = msg.includes('not available') || msg.includes('заняты');
+        await ctx.reply(
+          noSpots
+            ? '❌ На эти даты нет свободных мест — бронь не оформлена. Заявка осталась открытой.'
+            : '❌ Не удалось создать бронь',
+          { message_thread_id: leadThreadId }
+        );
         return;
       }
 
