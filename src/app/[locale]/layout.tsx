@@ -53,6 +53,7 @@ export async function generateMetadata({
     description: t('description'),
     keywords: t('keywords').split(',').map((k) => k.trim()),
     authors: [{ name: 'TbiliDog' }],
+    verification: { yandex: '04d414e848a91227' },
     alternates: {
       canonical: localePath(locale),
       languages: {
