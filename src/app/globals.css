@@ -78,6 +78,15 @@ html {
   box-shadow: 0 0 0 2px rgba(253, 186, 116, 0.5);
 }
 
+/* Hide scrollbar for horizontal carousels (reviews) while keeping scroll */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .bg-pattern {
   position: relative;
 }

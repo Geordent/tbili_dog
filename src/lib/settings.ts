@@ -85,6 +85,30 @@ export async function getServices(): Promise<ServiceRow[]> {
   }
 }
 
+export interface ReviewRow {
+  id: string;
+  author: string;
+  text: string;
+  rating: number;
+  source: string | null;
+  sort_order: number;
+  active: boolean;
+}
+
+/** Active client reviews for the landing carousel. Empty array on error. */
+export async function getReviews(): Promise<ReviewRow[]> {
+  try {
+    const { data } = await db()
+      .from('reviews')
+      .select('id, author, text, rating, source, sort_order, active')
+      .eq('active', true)
+      .order('sort_order', { ascending: true });
+    return (data as ReviewRow[]) ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Build a PricingConfig from the DB (prices + discounts), keeping the static
  * names/icons from config/pricing.ts. Falls back to the static PRICING.

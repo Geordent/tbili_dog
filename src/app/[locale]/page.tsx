@@ -10,8 +10,9 @@ import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock, Send, CalendarChe
 import BookingForm from '@/components/BookingForm';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import MobileMenu from '@/components/MobileMenu';
+import ReviewsCarousel from '@/components/ReviewsCarousel';
 import { Link } from '@/i18n/routing';
-import { getPricingConfig, getAppSettings, getServices, type AppSettings, type ServiceRow } from '@/lib/settings';
+import { getPricingConfig, getAppSettings, getServices, getReviews, type AppSettings, type ServiceRow, type ReviewRow } from '@/lib/settings';
 import type { PricingConfig } from '@/config/pricing';
 
 interface PageProps {
@@ -26,23 +27,28 @@ export default async function HomePage({ params }: PageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [pricing, settings, services] = await Promise.all([
+  const [pricing, settings, services, reviews] = await Promise.all([
     getPricingConfig(),
     getAppSettings(),
     getServices(),
+    getReviews(),
   ]);
 
-  return <HomePageContent pricing={pricing} settings={settings} services={services} />;
+  return (
+    <HomePageContent pricing={pricing} settings={settings} services={services} reviews={reviews} />
+  );
 }
 
 function HomePageContent({
   pricing,
   settings,
   services,
+  reviews,
 }: {
   pricing: PricingConfig;
   settings: AppSettings;
   services: ServiceRow[];
+  reviews: ReviewRow[];
 }) {
   const t = useTranslations();
   const TELEGRAM_BOT_LINK = `https://t.me/${settings.contactTelegram}`;
@@ -51,6 +57,10 @@ function HomePageContent({
 
   // Structured data — lets Google show the business as a local result
   // (name, location, hours, contacts) and enables rich snippets.
+  const reviewCount = reviews.length;
+  const avgRating =
+    reviewCount > 0 ? reviews.reduce((s, r) => s + r.rating, 0) / reviewCount : 0;
+
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'AnimalCareService',
@@ -68,6 +78,22 @@ function HomePageContent({
     openingHours: 'Mo-Su 10:00-20:00',
     priceRange: '$$',
     sameAs: [instagramUrl, TELEGRAM_BOT_LINK],
+    // Star ratings in search results — only when there are real reviews.
+    ...(reviewCount > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: avgRating.toFixed(1),
+            reviewCount,
+          },
+          review: reviews.slice(0, 10).map((r) => ({
+            '@type': 'Review',
+            author: { '@type': 'Person', name: r.author },
+            reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5 },
+            reviewBody: r.text,
+          })),
+        }
+      : {}),
   };
 
   return (
@@ -349,6 +375,15 @@ function HomePageContent({
           <BookingForm pricing={pricing} services={services} pricingMode={settings.pricingMode} />
         </div>
       </section>
+
+      {/* ============================================ */}
+      {/* REVIEWS SECTION */}
+      {/* ============================================ */}
+      <ReviewsCarousel
+        reviews={reviews}
+        title={t('reviews.title')}
+        subtitle={t('reviews.subtitle')}
+      />
 
       {/* ============================================ */}
       {/* FOOTER */}
