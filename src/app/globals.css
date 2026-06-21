@@ -63,6 +63,11 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Handwriting accent (personal note). Georgian falls back to the body font. */
+.font-script {
+  font-family: var(--font-script), 'Segoe Script', cursive;
+}
+
 /* Compact form input used in the admin booking calendar */
 .input {
   width: 100%;
