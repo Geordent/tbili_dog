@@ -125,6 +125,10 @@
     "step3Title": "Bring your pet",
     "step3Desc": "And get daily photo and video updates"
   },
+  "reviews": {
+    "title": "Client reviews",
+    "subtitle": "What our guests' owners say"
+  },
   "footer": {
     "description": "TbiliDog — home-style dog boarding and mini-hotel in Tbilisi. No cages: open space, 3 walks a day and 24/7 care. Daily photo and video updates on Telegram. An individual approach to every pet.",
     "contacts": "Contacts",

@@ -5,7 +5,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users, CalendarDays } from 'lucide-react';
+import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users, CalendarDays, Star } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 
 type ServiceId = 'hotel' | 'daycare' | 'grooming';
@@ -246,6 +246,13 @@ export default function AdminSettings({
             >
               <Users className="w-4 h-4" />
               База клиентов
+            </Link>
+            <Link
+              href="/admin/reviews"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:bg-gray-50 active:translate-y-0 active:scale-[0.98]"
+            >
+              <Star className="w-4 h-4" />
+              Отзывы
             </Link>
           </div>
         </div>
