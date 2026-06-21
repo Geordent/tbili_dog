@@ -32,7 +32,7 @@ interface SettingsRow {
 }
 
 const SERVICE_LABELS: Record<ServiceId, string> = {
-  hotel: 'Гостиница',
+  hotel: 'Передержка',
   daycare: 'Дневной присмотр',
   grooming: 'Груминг',
 };
