@@ -68,6 +68,13 @@ html {
   font-family: var(--font-script), 'Segoe Script', cursive;
 }
 
+/* Nunito lacks Georgian glyphs — give the ka locale a proper Georgian face.
+   Children inherit this; .font-script keeps its explicit cursive (the ka
+   signature is the Latin "TbiliDog", so it stays in script). */
+html[lang='ka'] body {
+  font-family: var(--font-georgian), var(--font-nunito), system-ui, sans-serif;
+}
+
 /* Compact form input used in the admin booking calendar */
 .input {
   width: 100%;
@@ -125,12 +132,9 @@ html {
 /* ============================================
    GEORGIAN LANGUAGE ADJUSTMENTS
    ============================================ */
-html[lang="ka"] h1,
-html[lang="ka"] h2,
-html[lang="ka"] h3 {
-  font-size: 0.92em;
-}
-
+/* NOTE: don't shrink h1/h2/h3 with a blanket em rule — it overrides Tailwind's
+   responsive text-* utilities and renders Georgian headings tiny. We only cap
+   the largest hero sizes below, since Georgian words are long. */
 html[lang="ka"] .text-4xl {
   font-size: 2rem !important;
 }

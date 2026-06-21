@@ -249,18 +249,18 @@ function HomePageContent({
       <section id="about" className="py-16 scroll-mt-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="mb-12">
-            <h3 className="text-2xl font-bold text-gray-900 mb-4 text-center">
+            <h3 className="text-2xl md:text-3xl font-bold text-gray-900 mb-4 text-center">
               {t('features.title')}
             </h3>
             {/* Personal note — the "why home boarding" argument (trust anchor) */}
-            <div className="max-w-3xl mx-auto text-left sm:text-center space-y-3">
+            <div className="max-w-3xl mx-auto bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl shadow-md px-6 py-8 md:px-10 md:py-10 text-left sm:text-center space-y-3">
               <p className="text-base md:text-lg text-gray-700 leading-relaxed">
                 {t('about.text1')}
               </p>
               <p className="text-base md:text-lg text-gray-700 leading-relaxed">
                 {t('about.text2')}
               </p>
-              <p className="font-script text-3xl md:text-4xl text-orange-500 pt-2 text-center">
+              <p className="font-script text-4xl md:text-5xl text-orange-500 pt-4 text-right pr-2 leading-tight">
                 {t('about.signature')}
               </p>
             </div>

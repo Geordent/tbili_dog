@@ -4,7 +4,7 @@
 // ============================================
 
 import type { Metadata, Viewport } from 'next';
-import { Nunito, Caveat } from 'next/font/google';
+import { Nunito, Marck_Script, Noto_Sans_Georgian } from 'next/font/google';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
@@ -20,13 +20,24 @@ const nunito = Nunito({
   weight: ['400', '500', '600', '700', '800'],
 });
 
-// Handwriting accent for the personal note (Latin + Cyrillic; Georgian falls
-// back to the body font gracefully).
-const caveat = Caveat({
+// Elegant cursive accent for the personal-note signature (Latin + Cyrillic;
+// Georgian has no real calligraphic web font, so the ka signature uses the
+// Latin brand name "TbiliDog" which renders in this script gracefully).
+const script = Marck_Script({
   subsets: ['latin', 'cyrillic'],
   display: 'swap',
   variable: '--font-script',
-  weight: ['500', '600', '700'],
+  weight: ['400'],
+});
+
+// Nunito has no Georgian glyphs, so Georgian text would fall back to a small,
+// cramped system font. Noto Sans Georgian gives the ka locale a proper,
+// well-proportioned face (applied via html[lang="ka"] in globals.css).
+const georgian = Noto_Sans_Georgian({
+  subsets: ['georgian'],
+  display: 'swap',
+  variable: '--font-georgian',
+  weight: ['400', '500', '600', '700', '800'],
 });
 
 // Maps our locale codes to OpenGraph `og:locale` values.
@@ -127,7 +138,7 @@ export default async function LocaleLayout({
   const messages = await getMessages();
 
   return (
-    <html lang={locale} className={`${nunito.variable} ${caveat.variable}`}>
+    <html lang={locale} className={`${nunito.variable} ${script.variable} ${georgian.variable}`}>
       <body className={`${nunito.className} antialiased bg-pattern`}>
         <NextIntlClientProvider messages={messages}>
           <AuthProvider>
