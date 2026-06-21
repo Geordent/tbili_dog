@@ -6,7 +6,7 @@
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
-import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock, Send, CalendarCheck, MessageCircle, Camera } from 'lucide-react';
+import { MapPin, Phone, Instagram, Heart, Star, Shield, Clock, Send, CalendarCheck, MessageCircle, Camera, ClipboardCheck, PawPrint } from 'lucide-react';
 import BookingForm from '@/components/BookingForm';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import MobileMenu from '@/components/MobileMenu';
@@ -244,17 +244,26 @@ function HomePageContent({
       </section>
 
       {/* ============================================ */}
-      {/* FEATURES SECTION */}
+      {/* FEATURES SECTION (+ personal note as intro) */}
       {/* ============================================ */}
-      <section className="py-16">
+      <section id="about" className="py-16 scroll-mt-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">
+          <div className="mb-12">
+            <h3 className="text-2xl font-bold text-gray-900 mb-4 text-center">
               {t('features.title')}
             </h3>
-            <p className="text-gray-500">
-              {t('features.subtitle')}
-            </p>
+            {/* Personal note — the "why home boarding" argument (trust anchor) */}
+            <div className="max-w-3xl mx-auto text-left sm:text-center space-y-3">
+              <p className="text-base md:text-lg text-gray-700 leading-relaxed">
+                {t('about.text1')}
+              </p>
+              <p className="text-base md:text-lg text-gray-700 leading-relaxed">
+                {t('about.text2')}
+              </p>
+              <p className="font-script text-3xl md:text-4xl text-orange-500 pt-2 text-center">
+                {t('about.signature')}
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -324,11 +333,11 @@ function HomePageContent({
             <p className="text-gray-500">{t('howItWorks.subtitle')}</p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8">
             {/* Step 1 */}
             <div className="text-center">
               <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
-                <CalendarCheck className="w-9 h-9" />
+                <MessageCircle className="w-9 h-9" />
                 <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">1</span>
               </div>
               <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step1Title')}</h4>
@@ -338,7 +347,7 @@ function HomePageContent({
             {/* Step 2 */}
             <div className="text-center">
               <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
-                <MessageCircle className="w-9 h-9" />
+                <ClipboardCheck className="w-9 h-9" />
                 <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">2</span>
               </div>
               <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step2Title')}</h4>
@@ -348,11 +357,21 @@ function HomePageContent({
             {/* Step 3 */}
             <div className="text-center">
               <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
-                <Camera className="w-9 h-9" />
+                <PawPrint className="w-9 h-9" />
                 <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">3</span>
               </div>
               <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step3Title')}</h4>
               <p className="text-base text-gray-600 leading-relaxed">{t('howItWorks.step3Desc')}</p>
+            </div>
+
+            {/* Step 4 */}
+            <div className="text-center">
+              <div className="relative w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white flex items-center justify-center shadow-lg shadow-orange-200">
+                <Camera className="w-9 h-9" />
+                <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-orange-600 text-sm font-bold flex items-center justify-center shadow-md">4</span>
+              </div>
+              <h4 className="text-lg font-bold text-gray-900 mb-2">{t('howItWorks.step4Title')}</h4>
+              <p className="text-base text-gray-600 leading-relaxed">{t('howItWorks.step4Desc')}</p>
             </div>
           </div>
         </div>

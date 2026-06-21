@@ -4,7 +4,7 @@
 // ============================================
 
 import type { Metadata, Viewport } from 'next';
-import { Nunito } from 'next/font/google';
+import { Nunito, Caveat } from 'next/font/google';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
@@ -18,6 +18,15 @@ const nunito = Nunito({
   display: 'swap',
   variable: '--font-nunito',
   weight: ['400', '500', '600', '700', '800'],
+});
+
+// Handwriting accent for the personal note (Latin + Cyrillic; Georgian falls
+// back to the body font gracefully).
+const caveat = Caveat({
+  subsets: ['latin', 'cyrillic'],
+  display: 'swap',
+  variable: '--font-script',
+  weight: ['500', '600', '700'],
 });
 
 // Maps our locale codes to OpenGraph `og:locale` values.
@@ -118,7 +127,7 @@ export default async function LocaleLayout({
   const messages = await getMessages();
 
   return (
-    <html lang={locale} className={nunito.variable}>
+    <html lang={locale} className={`${nunito.variable} ${caveat.variable}`}>
       <body className={`${nunito.className} antialiased bg-pattern`}>
         <NextIntlClientProvider messages={messages}>
           <AuthProvider>

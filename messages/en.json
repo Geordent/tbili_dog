@@ -44,6 +44,11 @@
       "flexible": "Flexible schedule"
     }
   },
+  "about": {
+    "text1": "Choosing where to leave your pet is never easy — it means trusting a close family member to other people. With us, you can be sure your pet stays in the same caring environment as at home. A familiar daily routine (walks, play, meals and sleep) makes individual home boarding more appealing for many owners than hotels that keep dozens of animals at once.",
+    "text2": "Before the stay, you can meet us in person on a joint walk — it helps build your pet's trust and ease any worry. And most importantly: our prices stay comfortable because we work without intermediaries.",
+    "signature": "With care, TbiliDog"
+  },
   "booking": {
     "title": "Book a spot",
     "subtitle": "Select dates and fill out the form — we'll contact you for confirmation",
@@ -117,13 +122,15 @@
   },
   "howItWorks": {
     "title": "How it works",
-    "subtitle": "Three simple steps and your pet is in good hands",
-    "step1Title": "Pick dates & service",
-    "step1Desc": "Fill out the short booking form on the site",
-    "step2Title": "We confirm the booking",
-    "step2Desc": "We'll reach out via Telegram or phone",
+    "subtitle": "Four simple steps and your pet is in good hands",
+    "step1Title": "Get in touch",
+    "step1Desc": "Tell us your desired boarding dates.",
+    "step2Title": "Intro & check",
+    "step2Desc": "If the dates are free, we have a short intro chat: we learn about your pet and check the required vet documents. A meet-up beforehand if you wish.",
     "step3Title": "Bring your pet",
-    "step3Desc": "And get daily photo and video updates"
+    "step3Desc": "On the agreed day you bring your pet for boarding.",
+    "step4Title": "Photos & videos",
+    "step4Desc": "We regularly send photos and videos of how your pet is doing."
   },
   "reviews": {
     "title": "Client reviews",
