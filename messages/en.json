@@ -1,9 +1,9 @@
 {
   "meta": {
     "title": "Dog Boarding in Tbilisi | TbiliDog",
-    "description": "Home-style dog boarding and dog hotel in Tbilisi, Georgia. Pet sitting with individual care: 3 walks a day, daily photo reports, 24/7 attention. Book online.",
-    "keywords": "dog boarding Tbilisi, pet sitting Tbilisi, dog hotel Georgia, pet sitter, dog sitter, dog daycare, Georgia",
-    "ogTitle": "TbiliDog — Cozy Dog Hotel & Boarding in Tbilisi",
+    "description": "Home-style dog boarding in Tbilisi, Georgia. No cages, 3 walks a day, daily photo reports, 24/7 care. We work directly — no middlemen. Book online.",
+    "keywords": "dog boarding Tbilisi, home dog boarding, pet sitting Tbilisi, pet sitter, dog sitter, dog daycare, Georgia",
+    "ogTitle": "TbiliDog — Home Dog Boarding in Tbilisi",
     "ogDescription": "Pet boarding with a home atmosphere. Book a spot for your pet!"
   },
   "common": {
@@ -32,9 +32,9 @@
   },
   "hero": {
     "badge": "Accepting bookings for January",
-    "title": "Cozy hotel for",
+    "title": "Cozy home boarding for",
     "titleHighlight": "your pet",
-    "subtitle": "While you travel or work — your pet rests in comfort and care. Individual approach to every guest.",
+    "subtitle": "Home dog boarding in Tbilisi: while you travel or work, your pet rests in comfort and care. An individual approach to every guest.",
     "ctaPrimary": "Book now",
     "ctaSecondary": "Message on Telegram",
     "trustBadges": {
@@ -75,7 +75,7 @@
   },
   "services": {
     "hotel": {
-      "name": "Dog Hotel",
+      "name": "Boarding",
       "description": "Full boarding with 3 walks per day, meals included"
     },
     "daycare": {
@@ -130,7 +130,7 @@
     "subtitle": "What our guests' owners say"
   },
   "footer": {
-    "description": "TbiliDog — home-style dog boarding and mini-hotel in Tbilisi. No cages: open space, 3 walks a day and 24/7 care. Daily photo and video updates on Telegram. An individual approach to every pet.",
+    "description": "TbiliDog — home-style dog boarding in Tbilisi. No cages, 3 walks a day and daily photo updates. We work directly, with no middlemen — fair prices and an individual approach to every pet.",
     "contacts": "Contacts",
     "hours": "Working hours",
     "checkInHours": "Check-in: 10:00 - 20:00",

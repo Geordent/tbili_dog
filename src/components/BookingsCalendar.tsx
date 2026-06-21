@@ -55,7 +55,7 @@ interface ClientResult {
 }
 
 const SERVICE_LABELS: Record<string, string> = {
-  hotel: 'Гостиница',
+  hotel: 'Передержка',
   daycare: 'Дневной присмотр',
   grooming: 'Груминг',
 };
@@ -514,7 +514,7 @@ export default function BookingsCalendar() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <select className="input" value={form.serviceType}
                     onChange={(e) => setForm((f) => ({ ...f, serviceType: e.target.value as ServiceType }))}>
-                    <option value="hotel">Гостиница</option>
+                    <option value="hotel">Передержка</option>
                     <option value="daycare">Дневной присмотр</option>
                     <option value="grooming">Груминг</option>
                   </select>

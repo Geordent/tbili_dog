@@ -36,8 +36,8 @@ export const PRICING: PricingConfig = {
   services: {
     hotel: {
       id: 'hotel',
-      name: 'Dog Hotel',
-      nameRu: 'Гостиница',
+      name: 'Boarding',
+      nameRu: 'Передержка',
       description: 'Передержка с проживанием, 3 прогулки в день, питание',
       pricePerDay: 50,
       minDays: 1,

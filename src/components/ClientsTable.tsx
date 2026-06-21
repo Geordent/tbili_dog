@@ -44,7 +44,7 @@ export interface ClientRow {
 }
 
 const SERVICE_LABELS: Record<string, string> = {
-  hotel: 'Гостиница',
+  hotel: 'Передержка',
   daycare: 'Дневной присмотр',
   grooming: 'Груминг',
 };
