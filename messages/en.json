@@ -109,15 +109,19 @@
     "subtitle": "We create a home atmosphere for every pet",
     "homeComfort": {
       "title": "Home Comfort",
-      "description": "No cages — only open space, soft beds and human attention"
+      "description": "No cages — just open space and genuine human attention"
     },
     "natureWalks": {
-      "title": "Nature Walks",
-      "description": "3 walks per day in green areas of Tbilisi. Active games and socialization"
+      "title": "Walks in the Parks",
+      "description": "Walks every morning and evening, at least an hour in scenic parks — longer for active dogs. A midday walk if needed. Always on a leash; off-leash running only in fenced dog areas."
     },
     "dailyPhotos": {
       "title": "Daily Photos",
       "description": "Daily photo and video reports in Telegram — you always know how your pet is doing"
+    },
+    "trainer": {
+      "title": "Professional Dog Trainer",
+      "description": "Our team includes an experienced dog trainer. If your pet needs behaviour correction, we can arrange individual sessions right during the stay — and you can watch the process live, in real time."
     }
   },
   "howItWorks": {

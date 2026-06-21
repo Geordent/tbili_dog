@@ -266,7 +266,7 @@ function HomePageContent({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
             {/* Feature 1 */}
             <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
               <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
@@ -315,6 +315,23 @@ function HomePageContent({
               <h4 className="font-bold text-gray-900 mb-2">{t('features.dailyPhotos.title')}</h4>
               <p className="text-sm text-gray-600">
                 {t('features.dailyPhotos.description')}
+              </p>
+            </div>
+
+            {/* Feature 4 — dog trainer */}
+            <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-6 text-center hover:bg-white/85 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
+              <div className="relative w-full aspect-[3/2] mb-5 rounded-2xl overflow-hidden bg-white shadow-sm">
+                <Image
+                  src="/images/feature-trainer.webp"
+                  alt={t('features.trainer.title')}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 360px"
+                  className="object-cover"
+                />
+              </div>
+              <h4 className="font-bold text-gray-900 mb-2">{t('features.trainer.title')}</h4>
+              <p className="text-sm text-gray-600">
+                {t('features.trainer.description')}
               </p>
             </div>
           </div>
