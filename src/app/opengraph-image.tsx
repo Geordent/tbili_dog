@@ -6,7 +6,7 @@
 
 import { ImageResponse } from 'next/og';
 
-export const alt = 'TbiliDog — dog & cat boarding in Tbilisi';
+export const alt = 'TbiliDog — dog boarding in Tbilisi';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -29,7 +29,7 @@ export default function OpengraphImage() {
         <div style={{ fontSize: 140 }}>🐕</div>
         <div style={{ fontSize: 88, fontWeight: 800, marginTop: 12 }}>TbiliDog</div>
         <div style={{ fontSize: 40, fontWeight: 600, marginTop: 8 }}>
-          Dog &amp; cat boarding in Tbilisi 🐾
+          Dog boarding in Tbilisi 🐾
         </div>
       </div>
     ),
