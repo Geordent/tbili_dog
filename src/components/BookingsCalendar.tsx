@@ -297,17 +297,20 @@ export default function BookingsCalendar() {
             locale={ru}
             showOutsideDays
             modifiers={{
-              full: (d) => {
-                const i = dayInfo.get(fmt(d));
-                return !!i && i.count >= maxCapacity;
-              },
+              // "Ожидает" wins: any unconfirmed hold makes the day amber, even
+              // when it fills capacity (it's not finalized yet).
               pending: (d) => {
                 const i = dayInfo.get(fmt(d));
-                return !!i && i.hasPending && i.count < maxCapacity;
+                return !!i && i.hasPending;
+              },
+              // Red "мест нет" only when full AND everything is confirmed.
+              full: (d) => {
+                const i = dayInfo.get(fmt(d));
+                return !!i && !i.hasPending && i.count >= maxCapacity;
               },
               confirmed: (d) => {
                 const i = dayInfo.get(fmt(d));
-                return !!i && i.hasConfirmed && !i.hasPending && i.count < maxCapacity;
+                return !!i && !i.hasPending && i.hasConfirmed && i.count < maxCapacity;
               },
             }}
             modifiersClassNames={{
