@@ -235,14 +235,14 @@ export default function AdminSettings({
           <div className="flex flex-wrap gap-3 mt-4">
             <Link
               href="/admin/bookings"
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl shadow-lg shadow-orange-200 hover:shadow-orange-300 transition-shadow"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl shadow-lg shadow-orange-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-orange-300 active:translate-y-0 active:scale-[0.98]"
             >
               <CalendarDays className="w-4 h-4" />
               Брони и календарь
             </Link>
             <Link
               href="/admin/clients"
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl shadow-sm hover:bg-gray-50 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:bg-gray-50 active:translate-y-0 active:scale-[0.98]"
             >
               <Users className="w-4 h-4" />
               База клиентов
