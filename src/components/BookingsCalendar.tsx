@@ -29,6 +29,7 @@ import {
   Ban,
   Pencil,
   AlertCircle,
+  Search,
 } from 'lucide-react';
 
 type ServiceType = 'hotel' | 'daycare' | 'grooming';
@@ -43,6 +44,14 @@ interface Booking {
   notes: string | null;
   profiles: { full_name: string; phone: string; telegram_username: string | null } | null;
   pets: { name: string; breed: string | null } | null;
+}
+
+interface ClientResult {
+  id: string;
+  fullName: string;
+  phone: string;
+  telegramUsername: string | null;
+  pets: { name: string; breed: string | null }[];
 }
 
 const SERVICE_LABELS: Record<string, string> = {
@@ -90,6 +99,12 @@ export default function BookingsCalendar() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // client picker (manual booking)
+  const [clientMode, setClientMode] = useState<'new' | 'existing'>('new');
+  const [clientQuery, setClientQuery] = useState('');
+  const [clientResults, setClientResults] = useState<ClientResult[]>([]);
+  const [chosen, setChosen] = useState<ClientResult | null>(null);
+
   // Navigation bounds: one year back/forward (no point paging further).
   const startBound = useMemo(() => addMonths(startOfMonth(today), -12), [today]);
   const endBound = useMemo(() => addMonths(startOfMonth(today), 12), [today]);
@@ -113,6 +128,26 @@ export default function BookingsCalendar() {
   useEffect(() => {
     loadMonth(month);
   }, [month, loadMonth]);
+
+  // Debounced client search for the picker.
+  useEffect(() => {
+    if (clientMode !== 'existing' || chosen) return;
+    const q = clientQuery.trim();
+    if (q.length < 2) {
+      setClientResults([]);
+      return;
+    }
+    const tmr = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/admin/clients/search?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (res.ok) setClientResults(data.clients || []);
+      } catch {
+        /* ignore */
+      }
+    }, 300);
+    return () => clearTimeout(tmr);
+  }, [clientQuery, clientMode, chosen]);
 
   // Per-day occupancy map: { 'yyyy-MM-dd': {count, hasPending, hasConfirmed} }
   const dayInfo = useMemo(() => {
@@ -148,8 +183,24 @@ export default function BookingsCalendar() {
   const openCreate = (day: Date) => {
     setEditingId(null);
     setError('');
+    setClientMode('new');
+    setClientQuery('');
+    setClientResults([]);
+    setChosen(null);
     setForm({ ...emptyForm, startDate: fmt(day), endDate: fmt(day) });
     setShowForm(true);
+  };
+
+  const pickClient = (c: ClientResult) => {
+    setChosen(c);
+    setClientResults([]);
+    setForm((f) => ({
+      ...f,
+      fullName: c.fullName,
+      phone: c.phone,
+      petName: c.pets.length === 1 ? c.pets[0].name : '',
+      petBreed: c.pets.length === 1 ? c.pets[0].breed || '' : '',
+    }));
   };
 
   const openEdit = (b: Booking) => {
@@ -338,15 +389,113 @@ export default function BookingsCalendar() {
                   {editingId ? 'Изменить бронь' : 'Новая бронь'}
                 </p>
                 {!editingId && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input className="input" placeholder="Имя клиента" value={form.fullName}
-                      onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} />
-                    <input className="input" placeholder="Телефон" value={form.phone}
-                      onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
-                    <input className="input" placeholder="Кличка" value={form.petName}
-                      onChange={(e) => setForm((f) => ({ ...f, petName: e.target.value }))} />
-                    <input className="input" placeholder="Порода" value={form.petBreed}
-                      onChange={(e) => setForm((f) => ({ ...f, petBreed: e.target.value }))} />
+                  <div className="space-y-2">
+                    {/* Existing client / new client toggle */}
+                    <div className="flex gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => { setClientMode('existing'); setChosen(null); }}
+                        className={`px-3 py-1.5 rounded-lg ${clientMode === 'existing' ? 'bg-orange-500 text-white' : 'bg-gray-100 text-gray-600'}`}
+                      >
+                        Из базы
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setClientMode('new'); setChosen(null); }}
+                        className={`px-3 py-1.5 rounded-lg ${clientMode === 'new' ? 'bg-orange-500 text-white' : 'bg-gray-100 text-gray-600'}`}
+                      >
+                        Новый клиент
+                      </button>
+                    </div>
+
+                    {clientMode === 'existing' ? (
+                      <div className="space-y-2">
+                        {!chosen && (
+                          <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                            <input
+                              className="input"
+                              style={{ paddingLeft: '2.25rem' }}
+                              placeholder="Поиск: имя или телефон"
+                              value={clientQuery}
+                              onChange={(e) => setClientQuery(e.target.value)}
+                            />
+                            {clientResults.length > 0 && (
+                              <ul className="absolute z-20 left-0 right-0 mt-1 bg-white border border-gray-100 rounded-xl shadow-lg max-h-48 overflow-auto">
+                                {clientResults.map((c) => (
+                                  <li key={c.id}>
+                                    <button
+                                      type="button"
+                                      onClick={() => pickClient(c)}
+                                      className="w-full text-left px-3 py-2 hover:bg-orange-50 text-sm"
+                                    >
+                                      <span className="font-medium text-gray-800">{c.fullName}</span>
+                                      <span className="text-gray-400"> · {c.phone}</span>
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )}
+
+                        {chosen && (
+                          <div className="text-sm">
+                            <div className="flex items-center justify-between">
+                              <p className="text-gray-800">
+                                <b>{chosen.fullName}</b> · {chosen.phone}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => { setChosen(null); setClientQuery(''); }}
+                                className="text-xs text-gray-400 hover:text-gray-600"
+                              >
+                                сменить
+                              </button>
+                            </div>
+                            <p className="text-xs text-gray-500 mt-2 mb-1">Питомец:</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {chosen.pets.map((pt, i) => (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  onClick={() => setForm((f) => ({ ...f, petName: pt.name, petBreed: pt.breed || '' }))}
+                                  className={`px-2.5 py-1 rounded-lg text-xs border ${form.petName === pt.name ? 'border-orange-400 bg-orange-50 text-orange-700' : 'border-gray-200 text-gray-600'}`}
+                                >
+                                  🐾 {pt.name}{pt.breed ? ` · ${pt.breed}` : ''}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                onClick={() => setForm((f) => ({ ...f, petName: '', petBreed: '' }))}
+                                className="px-2.5 py-1 rounded-lg text-xs border border-dashed border-gray-300 text-gray-500"
+                              >
+                                + новый
+                              </button>
+                            </div>
+                            {!chosen.pets.some((pt) => pt.name === form.petName) && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                                <input className="input" placeholder="Кличка" value={form.petName}
+                                  onChange={(e) => setForm((f) => ({ ...f, petName: e.target.value }))} />
+                                <input className="input" placeholder="Порода" value={form.petBreed}
+                                  onChange={(e) => setForm((f) => ({ ...f, petBreed: e.target.value }))} />
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input className="input" placeholder="Имя клиента" value={form.fullName}
+                          onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} />
+                        <input className="input" placeholder="Телефон" value={form.phone}
+                          onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+                        <input className="input" placeholder="Кличка" value={form.petName}
+                          onChange={(e) => setForm((f) => ({ ...f, petName: e.target.value }))} />
+                        <input className="input" placeholder="Порода" value={form.petBreed}
+                          onChange={(e) => setForm((f) => ({ ...f, petBreed: e.target.value }))} />
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
