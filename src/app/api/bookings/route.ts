@@ -9,7 +9,8 @@ import { LRUCache } from 'lru-cache';
 import { createSupabaseServer } from '@/lib/supabase/server';
 import { bookingFormSchema } from '@/lib/validations';
 import { getServiceName, calculateDays, calculateTotalPrice } from '@/config/pricing';
-import { getPricingConfig } from '@/lib/settings';
+import { getPricingConfig, getServices, getAppSettings } from '@/lib/settings';
+import { toFullPhone } from '@/lib/phone';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 
 // ============================================
@@ -96,16 +97,15 @@ async function getOrCreateClientThread(
     return existingThread.thread_id;
   }
 
-  // 2. Try to find by phone (legacy records). Match the last 9 digits in the
-  //    database via a suffix LIKE instead of scanning the whole table in JS.
-  const normalizedPhone = phone.replace(/\D/g, '');
-  if (normalizedPhone.length >= 9) {
-    const phoneLastDigits = normalizedPhone.slice(-9);
-
+  // 2. Try to find by phone (legacy records). Exact match on the canonical
+  //    international form so we never link a stranger whose number shares the
+  //    same trailing 9 digits under a different country code.
+  const fullPhone = toFullPhone(phone);
+  if (fullPhone.length >= 9) {
     const { data: thread } = await supabase
       .from('telegram_threads')
       .select('thread_id, profile_id')
-      .like('phone', `%${phoneLastDigits}`)
+      .eq('phone', fullPhone)
       .limit(1)
       .maybeSingle();
 
@@ -158,6 +158,7 @@ function formatTelegramMessage(
     startDate: string;
     endDate: string;
     totalPrice: number;
+    priceOnRequest?: boolean;
   },
   bookingId: string
 ): string {
@@ -204,7 +205,7 @@ ${(() => {
     return `🛎️ *${label}:* ${escapeMarkdown(names)}`;
   })()}
 📅 *Даты:* ${formatDate(data.startDate)} — ${formatDate(data.endDate)} \\(${days} дн\\.\\)
-💰 *Итого:* *${escapeMarkdown(data.totalPrice)} GEL*
+💰 *Итого:* *${data.priceOnRequest ? 'по договорённости' : `${escapeMarkdown(data.totalPrice)} GEL`}*
 
 ${data.notes ? `💬 *Комментарий:* ${escapeMarkdown(data.notes)}` : ''}`;
 }
@@ -329,22 +330,59 @@ export async function POST(request: NextRequest) {
     // SERVER-SIDE PRICE CALCULATION (never trust client total)
     // The client-supplied totalPrice is ignored; we recompute authoritatively.
     // ============================================
-    const pricingConfig = await getPricingConfig();
+    const [pricingConfig, services, settings] = await Promise.all([
+      getPricingConfig(),
+      getServices(),
+      getAppSettings(),
+    ]);
     const bookingDays = calculateDays(new Date(data.startDate), new Date(data.endDate));
-    // Composite order: sum every selected service. Falls back to the single
-    // primary service for older single-service payloads.
-    const selectedServices =
+
+    // Composite order: every selected service. Falls back to the single primary
+    // service for older single-service payloads.
+    const requestedServices =
       data.serviceTypes && data.serviceTypes.length > 0
         ? data.serviceTypes
         : [data.serviceType];
-    const totalPrice = selectedServices.reduce(
-      (sum, s) => sum + calculateTotalPrice(s, bookingDays, 1, pricingConfig).total,
-      0
-    );
+
+    // Only price services that are currently active. Mirrors /api/leads so the
+    // two public entry points agree: a disabled service can never be booked,
+    // and an on-request service is never given a bogus fixed price.
+    const activeServices = services.filter((s) => s.active);
+    const activeIds = new Set(activeServices.map((s) => s.id));
+    const selectedServices = requestedServices.filter((s) => activeIds.has(s));
+    if (selectedServices.length === 0) {
+      return NextResponse.json(
+        { error: 'Выбранные услуги недоступны' },
+        { status: 400 }
+      );
+    }
+    // Keep the stored primary service consistent with the active selection.
+    const primaryService = selectedServices.includes(data.serviceType)
+      ? data.serviceType
+      : selectedServices[0];
+
+    // Price-by-agreement when the global mode is on_request or any chosen
+    // service is individually flagged. The booking is then stored without a
+    // fixed price (0) and the admin notification says "по договорённости".
+    const priceOnRequest =
+      settings.pricingMode === 'on_request' ||
+      selectedServices.some(
+        (id) => activeServices.find((s) => s.id === id)?.price_on_request
+      );
+    const totalPrice = priceOnRequest
+      ? 0
+      : selectedServices.reduce(
+          (sum, s) => sum + calculateTotalPrice(s, bookingDays, 1, pricingConfig).total,
+          0
+        );
 
     const supabaseAdmin = getAdminClient();
 
-    // Release capacity held by abandoned pending bookings (best-effort)
+    // Release capacity held by abandoned pending bookings before we check
+    // availability, so a real booking can immediately reclaim a slot stuck
+    // behind a 48h+ stale hold. Kept here (a rate-limited write path) on purpose;
+    // the scheduled cron (/api/cron/expire-pending) is the reliable backstop and
+    // the public availability GET no longer triggers this. Best-effort.
     await supabaseAdmin.rpc('expire_stale_pending_bookings').then(
       () => {},
       (e: unknown) => console.error('[BOOKING] expire_stale_pending failed:', e)
@@ -412,15 +450,27 @@ export async function POST(request: NextRequest) {
         .select()
         .single();
 
-      if (profileError) {
-        console.error('Profile creation error:', profileError);
-        return NextResponse.json(
-          { error: 'Failed to create profile' },
-          { status: 500 }
-        );
+      if (profileError || !newProfile) {
+        // A concurrent first-time booking with the same phone may have won the
+        // UNIQUE(phone) insert between our SELECT and this INSERT. Re-fetch and
+        // reuse that profile instead of failing the booking.
+        const { data: raced } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('phone', data.phone)
+          .maybeSingle();
+        if (raced) {
+          profileId = raced.id;
+        } else {
+          console.error('Profile creation error:', profileError);
+          return NextResponse.json(
+            { error: 'Failed to create profile' },
+            { status: 500 }
+          );
+        }
+      } else {
+        profileId = newProfile.id;
       }
-
-      profileId = newProfile.id;
     }
 
     // ============================================
@@ -434,7 +484,10 @@ export async function POST(request: NextRequest) {
       .select('id')
       .eq('owner_id', profileId)
       .eq('name', data.petName)
-      .single();
+      // Tolerate pre-existing duplicate pets (same owner+name) instead of
+      // erroring on a multi-row result and creating yet another duplicate.
+      .limit(1)
+      .maybeSingle();
 
     if (existingPet) {
       // Update existing pet info
@@ -482,7 +535,7 @@ export async function POST(request: NextRequest) {
         pet_id: petId,
         start_date: data.startDate,
         end_date: data.endDate,
-        service_type: data.serviceType,
+        service_type: primaryService,
         service_types: selectedServices,
         payment_method: data.paymentMethod,
         total_price: totalPrice,
@@ -516,7 +569,10 @@ export async function POST(request: NextRequest) {
     const message = formatTelegramMessage(
       {
         ...data,
-        totalPrice, // server-computed authoritative price
+        serviceType: primaryService,
+        serviceTypes: selectedServices,
+        totalPrice, // server-computed authoritative price (0 when on request)
+        priceOnRequest,
         petAge: data.petAge ? parseInt(data.petAge, 10) : undefined,
       },
       booking.id

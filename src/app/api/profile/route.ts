@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { phoneRegex } from '@/lib/validations';
+import { toFullPhone } from '@/lib/phone';
 
 // Untyped client for flexible operations
 async function getAuthenticatedUser() {
@@ -126,16 +127,16 @@ export async function PUT(request: NextRequest) {
     // Try to link profile with telegram thread by matching phone
     // ============================================
     if (profile && phone) {
-      const normalizedPhone = phone.replace(/\D/g, ''); // Keep only digits
-      const phoneLastDigits = normalizedPhone.slice(-9);
+      const fullPhone = toFullPhone(phone); // canonical international digits
 
       try {
-        // Find a telegram_thread whose phone ends with the same last 9 digits,
-        // matching in the database instead of scanning the whole table in JS.
+        // Find the telegram_thread for this exact phone. Exact equality (not a
+        // last-9-digits suffix) so we never link a stranger who happens to share
+        // the same trailing digits under a different country code.
         const { data: matchedThread } = await supabase
           .from('telegram_threads')
           .select('telegram_user_id')
-          .like('phone', `%${phoneLastDigits}`)
+          .eq('phone', fullPhone)
           .limit(1)
           .maybeSingle();
 
@@ -147,12 +148,12 @@ export async function PUT(request: NextRequest) {
           console.log(`[PROFILE] Linked profile ${profile.id} to telegram thread`);
         }
 
-        // Also try to update telegram_threads if user's phone is there but profile not linked
-        // This handles the case where telegram_threads has phone but no profile_id
+        // Also normalise the phone on any thread already linked to this profile,
+        // so stored numbers converge to the canonical form.
         await supabase
           .from('telegram_threads')
           .update({
-            phone: normalizedPhone,
+            phone: fullPhone,
             profile_id: profile.id
           })
           .eq('profile_id', profile.id);

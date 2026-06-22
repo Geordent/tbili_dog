@@ -52,7 +52,7 @@ export async function GET() {
   const db = adminDb();
   const [{ data: services }, { data: settings }] = await Promise.all([
     db.from('services').select('id, price_per_day, min_days, active, sort_order, price_on_request').order('sort_order'),
-    db.from('app_settings').select('*').eq('id', 1).single(),
+    db.from('app_settings').select('*').eq('id', 1).maybeSingle(),
   ]);
 
   return NextResponse.json({ services: services ?? [], settings });
