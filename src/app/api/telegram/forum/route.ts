@@ -1037,20 +1037,28 @@ bot.on('callback_query:data', async (ctx) => {
       workbook.creator = 'TbiliDog Bot';
       workbook.created = now;
 
+      // Guard against CSV/formula injection: Excel/Sheets execute a cell whose
+      // text starts with = + - @ (or a leading tab/CR). Client-supplied names,
+      // phones, pet names and service types flow into these sheets from the
+      // public lead/booking forms, so prefix risky strings with an apostrophe
+      // to force them to be treated as literal text.
+      const sanitizeCell = (v: unknown) =>
+        typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+
       // KPI Sheet
       const kpiSheet = workbook.addWorksheet('KPI');
-      kpiData.forEach(row => kpiSheet.addRow(row));
+      kpiData.forEach(row => kpiSheet.addRow(row.map(sanitizeCell)));
       kpiSheet.getColumn(1).width = 25;
       kpiSheet.getColumn(2).width = 15;
 
       // Clients Rank Sheet
       const clientsSheet = workbook.addWorksheet('Clients Rank');
-      clientsData.forEach(row => clientsSheet.addRow(row));
+      clientsData.forEach(row => clientsSheet.addRow(row.map(sanitizeCell)));
       clientsSheet.columns.forEach(col => col.width = 18);
 
       // Log Sheet
       const logSheet = workbook.addWorksheet('Log');
-      logData.forEach(row => logSheet.addRow(row));
+      logData.forEach(row => logSheet.addRow(row.map(sanitizeCell)));
       logSheet.columns.forEach(col => col.width = 15);
 
       const buffer = await workbook.xlsx.writeBuffer();
@@ -1818,6 +1826,14 @@ const handleUpdate = webhookCallback(bot, 'std/http', {
 });
 
 export async function POST(request: NextRequest) {
+  // Fail closed: without a configured secret we cannot verify that an incoming
+  // update genuinely comes from Telegram (the secret-token header check is
+  // disabled). Refusing here prevents anyone from POSTing forged updates that
+  // would drive privileged admin callbacks (confirm/cancel bookings, dump PII).
+  if (!WEBHOOK_SECRET) {
+    console.error('[WEBHOOK] TELEGRAM_WEBHOOK_SECRET is not set — rejecting update (cannot verify authenticity)');
+    return NextResponse.json({ error: 'Webhook not configured' }, { status: 503 });
+  }
   try {
     return await handleUpdate(request);
   } catch (error) {
