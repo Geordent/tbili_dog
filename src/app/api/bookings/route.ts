@@ -412,15 +412,27 @@ export async function POST(request: NextRequest) {
         .select()
         .single();
 
-      if (profileError) {
-        console.error('Profile creation error:', profileError);
-        return NextResponse.json(
-          { error: 'Failed to create profile' },
-          { status: 500 }
-        );
+      if (profileError || !newProfile) {
+        // A concurrent first-time booking with the same phone may have won the
+        // UNIQUE(phone) insert between our SELECT and this INSERT. Re-fetch and
+        // reuse that profile instead of failing the booking.
+        const { data: raced } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('phone', data.phone)
+          .maybeSingle();
+        if (raced) {
+          profileId = raced.id;
+        } else {
+          console.error('Profile creation error:', profileError);
+          return NextResponse.json(
+            { error: 'Failed to create profile' },
+            { status: 500 }
+          );
+        }
+      } else {
+        profileId = newProfile.id;
       }
-
-      profileId = newProfile.id;
     }
 
     // ============================================
@@ -434,7 +446,10 @@ export async function POST(request: NextRequest) {
       .select('id')
       .eq('owner_id', profileId)
       .eq('name', data.petName)
-      .single();
+      // Tolerate pre-existing duplicate pets (same owner+name) instead of
+      // erroring on a multi-row result and creating yet another duplicate.
+      .limit(1)
+      .maybeSingle();
 
     if (existingPet) {
       // Update existing pet info
