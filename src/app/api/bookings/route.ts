@@ -10,6 +10,7 @@ import { createSupabaseServer } from '@/lib/supabase/server';
 import { bookingFormSchema } from '@/lib/validations';
 import { getServiceName, calculateDays, calculateTotalPrice } from '@/config/pricing';
 import { getPricingConfig } from '@/lib/settings';
+import { toFullPhone } from '@/lib/phone';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 
 // ============================================
@@ -96,16 +97,15 @@ async function getOrCreateClientThread(
     return existingThread.thread_id;
   }
 
-  // 2. Try to find by phone (legacy records). Match the last 9 digits in the
-  //    database via a suffix LIKE instead of scanning the whole table in JS.
-  const normalizedPhone = phone.replace(/\D/g, '');
-  if (normalizedPhone.length >= 9) {
-    const phoneLastDigits = normalizedPhone.slice(-9);
-
+  // 2. Try to find by phone (legacy records). Exact match on the canonical
+  //    international form so we never link a stranger whose number shares the
+  //    same trailing 9 digits under a different country code.
+  const fullPhone = toFullPhone(phone);
+  if (fullPhone.length >= 9) {
     const { data: thread } = await supabase
       .from('telegram_threads')
       .select('thread_id, profile_id')
-      .like('phone', `%${phoneLastDigits}`)
+      .eq('phone', fullPhone)
       .limit(1)
       .maybeSingle();
 
