@@ -11,6 +11,7 @@ import { bookingFormSchema } from '@/lib/validations';
 import { getServiceName, calculateDays, calculateTotalPrice } from '@/config/pricing';
 import { getPricingConfig, getServices, getAppSettings } from '@/lib/settings';
 import { toFullPhone } from '@/lib/phone';
+import { todayInTbilisi } from '@/lib/dates';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 
 // ============================================
@@ -326,6 +327,18 @@ export async function POST(request: NextRequest) {
     }
 
     const data = validationResult.data;
+
+    // Date sanity: end on/after start, and never in the past (authoritative —
+    // the client picker can be bypassed with a crafted request).
+    if (data.endDate < data.startDate) {
+      return NextResponse.json({ error: 'Дата выезда раньше заезда' }, { status: 400 });
+    }
+    if (data.startDate < todayInTbilisi()) {
+      return NextResponse.json(
+        { error: 'Нельзя забронировать прошедшую дату' },
+        { status: 400 }
+      );
+    }
 
     // ============================================
     // SERVER-SIDE PRICE CALCULATION (never trust client total)

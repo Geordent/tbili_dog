@@ -108,6 +108,7 @@ export default function BookingsCalendar() {
   // Navigation bounds: one year back/forward (no point paging further).
   const startBound = useMemo(() => addMonths(startOfMonth(today), -12), [today]);
   const endBound = useMemo(() => addMonths(startOfMonth(today), 12), [today]);
+  const todayStr = fmt(today); // for "no past start date" guards on the create form
 
   const loadMonth = useCallback(async (m: Date) => {
     setLoading(true);
@@ -195,7 +196,10 @@ export default function BookingsCalendar() {
     setClientQuery('');
     setClientResults([]);
     setChosen(null);
-    setForm({ ...emptyForm, startDate: fmt(day), endDate: fmt(day) });
+    // Viewing a past day is fine, but a NEW booking can't be back-dated:
+    // clamp a past click to today (server enforces this too).
+    const start = fmt(day) < todayStr ? todayStr : fmt(day);
+    setForm({ ...emptyForm, startDate: start, endDate: start });
     setShowForm(true);
   };
 
@@ -512,10 +516,12 @@ export default function BookingsCalendar() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <label className="text-xs text-gray-500">Заезд
                     <input type="date" className="input" value={form.startDate}
+                      min={editingId ? undefined : todayStr}
                       onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
                   </label>
                   <label className="text-xs text-gray-500">Выезд
                     <input type="date" className="input" value={form.endDate}
+                      min={editingId ? undefined : (form.startDate || todayStr)}
                       onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))} />
                   </label>
                 </div>

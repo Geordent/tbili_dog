@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { getAdminContext } from '@/lib/admin';
+import { todayInTbilisi } from '@/lib/dates';
 import { notifyClientBookingStatus } from '@/lib/telegram-notify';
 
 function adminDb() {
@@ -45,7 +46,7 @@ export async function PATCH(
   const db = adminDb();
   const { data: current } = await db
     .from('bookings')
-    .select('id, status')
+    .select('id, status, start_date')
     .eq('id', id)
     .single();
   if (!current) {
@@ -53,6 +54,20 @@ export async function PATCH(
   }
   if (current.status === 'completed') {
     return NextResponse.json({ error: 'Завершённую бронь нельзя изменять' }, { status: 409 });
+  }
+
+  // Block back-dating: reject a NEW past start date. Re-submitting the booking's
+  // existing (possibly past) start is allowed, so editing an ongoing stay works.
+  const today = todayInTbilisi();
+  if (p.startDate && p.startDate !== current.start_date && p.startDate < today) {
+    return NextResponse.json(
+      { error: 'Нельзя перенести бронь на прошедшую дату' },
+      { status: 400 }
+    );
+  }
+  const effectiveStart = p.startDate ?? (current.start_date as string);
+  if (p.endDate && p.endDate < effectiveStart) {
+    return NextResponse.json({ error: 'Дата выезда раньше заезда' }, { status: 400 });
   }
 
   const update: Record<string, unknown> = {};

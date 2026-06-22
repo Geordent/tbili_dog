@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { getAdminContext } from '@/lib/admin';
+import { todayInTbilisi } from '@/lib/dates';
 
 function adminDb() {
   return createClient(
@@ -78,6 +79,12 @@ export async function POST(request: NextRequest) {
   const d = parsed.data;
   if (d.endDate < d.startDate) {
     return NextResponse.json({ error: 'Дата выезда раньше заезда' }, { status: 400 });
+  }
+  if (d.startDate < todayInTbilisi()) {
+    return NextResponse.json(
+      { error: 'Нельзя создать бронь на прошедшую дату' },
+      { status: 400 }
+    );
   }
 
   const db = adminDb();
