@@ -30,11 +30,9 @@ export async function GET(request: NextRequest) {
 
     const supabase = getAdminClient();
 
-    // Release capacity held by abandoned pending bookings (best-effort)
-    await supabase.rpc('expire_stale_pending_bookings').then(
-      () => {},
-      (e: unknown) => console.error('Availability: expire_stale_pending failed:', e)
-    );
+    // Stale pending bookings are released by the scheduled cron job
+    // (/api/cron/expire-pending), not from this public, unauthenticated GET —
+    // so a drive-by request can no longer trigger writes on the bookings table.
 
     // If debug mode, also get booking counts.
     // Exposes client names + pet details, so it is admin-only.
