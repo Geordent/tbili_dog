@@ -61,6 +61,9 @@ describe('formatPrice / getServiceName', () => {
   });
 
   it('returns the russian service name', () => {
-    expect(getServiceName('hotel')).toBe('Гостиница');
+    // getServiceName reads the static config (config/pricing.ts), where hotel's
+    // Russian name is 'Передержка'. The DB seed uses 'Гостиница' for the same
+    // service, but this helper is config-driven (used in Telegram messages).
+    expect(getServiceName('hotel')).toBe('Передержка');
   });
 });
