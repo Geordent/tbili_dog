@@ -8,6 +8,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { format, parseISO } from 'date-fns';
 import { getServiceName, type ServiceType } from '@/config/pricing';
+import { toFullPhone } from '@/lib/phone';
 
 // Match the concrete admin-client type used by callers (createClient with
 // options) so it accepts their clients and resolves row types (not `never`).
@@ -78,13 +79,14 @@ export async function resolveClientTelegramId(
 
     if (profile?.telegram_user_id) return Number(profile.telegram_user_id);
 
-    const normalized = (phone || profile?.phone || '').replace(/\D/g, '');
-    if (normalized.length >= 9) {
-      const last9 = normalized.slice(-9);
+    const fullPhone = toFullPhone(phone || profile?.phone || '');
+    if (fullPhone.length >= 9) {
+      // Exact match (not a last-9-digits suffix) so a notification is never
+      // delivered to a stranger sharing the same trailing digits.
       const { data: thread } = await db
         .from('telegram_threads')
         .select('telegram_user_id')
-        .like('phone', `%${last9}`)
+        .eq('phone', fullPhone)
         .limit(1)
         .maybeSingle();
       if (thread?.telegram_user_id) return Number(thread.telegram_user_id);
