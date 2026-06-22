@@ -46,7 +46,7 @@ export async function PATCH(
   const db = adminDb();
   const { data: current } = await db
     .from('bookings')
-    .select('id, status, start_date')
+    .select('id, status, start_date, end_date')
     .eq('id', id)
     .single();
   if (!current) {
@@ -86,6 +86,19 @@ export async function PATCH(
 
   if (Object.keys(update).length === 0) {
     return NextResponse.json({ error: 'Нет изменений' }, { status: 400 });
+  }
+
+  // Freeze past bookings: once the stay has ended (end_date in the past) the
+  // record is historical — only the note may be edited, everything else
+  // (dates / price / service / status / cancel) is locked.
+  if ((current.end_date as string) < today) {
+    const onlyNote = Object.keys(update).every((k) => k === 'notes');
+    if (!onlyNote) {
+      return NextResponse.json(
+        { error: 'Прошедший заказ — можно изменить только заметку' },
+        { status: 409 }
+      );
+    }
   }
 
   // Compare-and-swap: only touch the row while it is still NOT completed. The

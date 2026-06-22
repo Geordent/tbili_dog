@@ -105,6 +105,10 @@ export default function BookingsCalendar() {
   const [clientResults, setClientResults] = useState<ClientResult[]>([]);
   const [chosen, setChosen] = useState<ClientResult | null>(null);
 
+  // Inline note editor for frozen (past) bookings — only the note is editable.
+  const [noteEditId, setNoteEditId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+
   // Navigation bounds: one year back/forward (no point paging further).
   const startBound = useMemo(() => addMonths(startOfMonth(today), -12), [today]);
   const endBound = useMemo(() => addMonths(startOfMonth(today), 12), [today]);
@@ -188,6 +192,26 @@ export default function BookingsCalendar() {
   }, [bookings, selectedDay]);
 
   const refresh = () => loadMonth(month);
+
+  // Save just the note on a frozen/past booking (PATCH with notes only — the
+  // server rejects any other field once the stay has ended).
+  const saveNote = async (id: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/bookings/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes: noteDraft }),
+      });
+      if (res.ok) {
+        setNoteEditId(null);
+        refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const openCreate = (day: Date) => {
     setEditingId(null);
@@ -556,6 +580,8 @@ export default function BookingsCalendar() {
               <ul className="space-y-3">
                 {dayBookings.map((b) => {
                   const completed = b.status === 'completed';
+                  // Past stay (checkout already passed) is frozen history.
+                  const locked = completed || b.end_date < todayStr;
                   return (
                     <li key={b.id} className="border border-gray-100 rounded-2xl p-4">
                       <div className="flex items-center justify-between gap-2 mb-2">
@@ -579,8 +605,34 @@ export default function BookingsCalendar() {
 
                       {/* Actions */}
                       <div className="flex flex-wrap gap-2 mt-3">
-                        {completed ? (
-                          <span className="text-xs text-gray-400">Завершено — только просмотр</span>
+                        {locked ? (
+                          noteEditId === b.id ? (
+                            <div className="w-full space-y-2">
+                              <textarea className="input w-full" rows={2} value={noteDraft}
+                                onChange={(e) => setNoteDraft(e.target.value)} placeholder="Заметка" />
+                              <div className="flex gap-2">
+                                <button type="button" disabled={busy} onClick={() => saveNote(b.id)}
+                                  className="inline-flex items-center gap-1 px-3 py-2 text-xs text-sage-700 bg-sage-50 hover:bg-sage-100 rounded-lg">
+                                  <Check className="w-3.5 h-3.5" /> Сохранить
+                                </button>
+                                <button type="button" disabled={busy} onClick={() => setNoteEditId(null)}
+                                  className="inline-flex items-center gap-1 px-3 py-2 text-xs text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg">
+                                  Отмена
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-between w-full">
+                              <span className="text-xs text-gray-400">
+                                {completed ? 'Завершено' : 'Прошедший заказ'} — только просмотр
+                              </span>
+                              <button type="button" disabled={busy}
+                                onClick={() => { setNoteEditId(b.id); setNoteDraft(b.notes || ''); }}
+                                className="inline-flex items-center gap-1 px-3 py-2 text-xs text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg">
+                                <Pencil className="w-3.5 h-3.5" /> Заметка
+                              </button>
+                            </div>
+                          )
                         ) : (
                           <>
                             {b.status === 'pending' && (
