@@ -8,7 +8,7 @@
    Region: ближе к Грузии (напр. `Central EU (Frankfurt)`) → **Create**.
 3. Подожди ~2 минуты, пока проект поднимется.
 
-## 2. Применить схему БД (миграции 000–014)
+## 2. Применить схему БД (миграции 000–017)
 
 **Вариант A — CLI (рекомендуется):**
 ```bash
@@ -41,6 +41,7 @@ Vercel → проект → **Settings → Environment Variables** → доба�
 | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | username бота без `@` |
 | `TELEGRAM_BOT_TOKEN` | токен бота (секрет) |
 | `TELEGRAM_WEBHOOK_SECRET` | случайная строка (`openssl rand -hex 32`) |
+| `CRON_SECRET` | случайная строка — защищает `/api/cron/expire-pending` (Vercel сам шлёт `Authorization: Bearer`) |
 | `TELEGRAM_ADMIN_GROUP_ID` | id форум-группы (напр. `-1001234...`) |
 | `TELEGRAM_ADMIN_CHAT_ID` | id чата для заявок (можно = group id) |
 | `TELEGRAM_ADMIN_CONTROL_THREAD_ID` | id топика «Управление» (необязательно) |
