@@ -66,7 +66,15 @@ function fmtDate(value: string | null): string {
   }
 }
 
-export default function ClientsTable({ clients }: { clients: ClientRow[] }) {
+export default function ClientsTable({
+  clients,
+  capped = false,
+  limit,
+}: {
+  clients: ClientRow[];
+  capped?: boolean;
+  limit?: number;
+}) {
   const [query, setQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -97,6 +105,12 @@ export default function ClientsTable({ clients }: { clients: ClientRow[] }) {
       <p className="text-xs text-gray-400 mb-4">
         Клиентов: {filtered.length}
         {query && ` из ${clients.length}`}
+        {capped && !query && (
+          <span className="text-gray-400">
+            {' '}
+            · показаны последние {limit ?? clients.length}
+          </span>
+        )}
       </p>
 
       {filtered.length === 0 ? (

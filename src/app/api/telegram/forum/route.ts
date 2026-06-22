@@ -914,7 +914,7 @@ bot.on('callback_query:data', async (ctx) => {
         .from('app_settings')
         .select('max_capacity')
         .eq('id', 1)
-        .single();
+        .maybeSingle();
       const MAX_CAPACITY = (capacityRow?.max_capacity as number) ?? 3;
       const daysInMonth = eachDayOfInterval({ start: startOfMonth(now), end: now });
       let fullDays = 0;

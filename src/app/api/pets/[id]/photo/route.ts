@@ -121,6 +121,7 @@ export async function POST(
       .from('pets')
       .update({ photo_url: photoUrl })
       .eq('id', petId)
+      .eq('owner_id', profile.id) // self-defending: only the owner's pet
       .select()
       .single();
 
@@ -193,7 +194,8 @@ export async function DELETE(
     await adminClient
       .from('pets')
       .update({ photo_url: null })
-      .eq('id', petId);
+      .eq('id', petId)
+      .eq('owner_id', profile.id); // self-defending: only the owner's pet
 
     return NextResponse.json({ success: true });
   } catch (error) {

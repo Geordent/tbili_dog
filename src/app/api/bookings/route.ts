@@ -10,6 +10,7 @@ import { createSupabaseServer } from '@/lib/supabase/server';
 import { bookingFormSchema } from '@/lib/validations';
 import { getServiceName, calculateDays, calculateTotalPrice } from '@/config/pricing';
 import { getPricingConfig } from '@/lib/settings';
+import { toFullPhone } from '@/lib/phone';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 
 // ============================================
@@ -96,16 +97,15 @@ async function getOrCreateClientThread(
     return existingThread.thread_id;
   }
 
-  // 2. Try to find by phone (legacy records). Match the last 9 digits in the
-  //    database via a suffix LIKE instead of scanning the whole table in JS.
-  const normalizedPhone = phone.replace(/\D/g, '');
-  if (normalizedPhone.length >= 9) {
-    const phoneLastDigits = normalizedPhone.slice(-9);
-
+  // 2. Try to find by phone (legacy records). Exact match on the canonical
+  //    international form so we never link a stranger whose number shares the
+  //    same trailing 9 digits under a different country code.
+  const fullPhone = toFullPhone(phone);
+  if (fullPhone.length >= 9) {
     const { data: thread } = await supabase
       .from('telegram_threads')
       .select('thread_id, profile_id')
-      .like('phone', `%${phoneLastDigits}`)
+      .eq('phone', fullPhone)
       .limit(1)
       .maybeSingle();
 
@@ -412,15 +412,27 @@ export async function POST(request: NextRequest) {
         .select()
         .single();
 
-      if (profileError) {
-        console.error('Profile creation error:', profileError);
-        return NextResponse.json(
-          { error: 'Failed to create profile' },
-          { status: 500 }
-        );
+      if (profileError || !newProfile) {
+        // A concurrent first-time booking with the same phone may have won the
+        // UNIQUE(phone) insert between our SELECT and this INSERT. Re-fetch and
+        // reuse that profile instead of failing the booking.
+        const { data: raced } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('phone', data.phone)
+          .maybeSingle();
+        if (raced) {
+          profileId = raced.id;
+        } else {
+          console.error('Profile creation error:', profileError);
+          return NextResponse.json(
+            { error: 'Failed to create profile' },
+            { status: 500 }
+          );
+        }
+      } else {
+        profileId = newProfile.id;
       }
-
-      profileId = newProfile.id;
     }
 
     // ============================================
@@ -434,7 +446,10 @@ export async function POST(request: NextRequest) {
       .select('id')
       .eq('owner_id', profileId)
       .eq('name', data.petName)
-      .single();
+      // Tolerate pre-existing duplicate pets (same owner+name) instead of
+      // erroring on a multi-row result and creating yet another duplicate.
+      .limit(1)
+      .maybeSingle();
 
     if (existingPet) {
       // Update existing pet info
