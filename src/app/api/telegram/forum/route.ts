@@ -1462,7 +1462,12 @@ bot.on('callback_query:data', async (ctx) => {
             owner_id: profileId,
             name: petName,
             breed: lead.pet_breed || null,
-            age: Number.isFinite(lead.pet_age) ? lead.pet_age : null,
+            age:
+              lead.pet_age !== null &&
+              lead.pet_age !== undefined &&
+              Number.isFinite(Number(lead.pet_age))
+                ? Number(lead.pet_age)
+                : null,
           })
           .select('id')
           .single();

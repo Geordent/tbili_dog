@@ -140,7 +140,8 @@ async function getOrCreateClientThread(
 // ============================================
 
 function escapeMarkdown(text: string | number): string {
-  if (!text) return '';
+  // Only empty string is "nothing" — keep a legitimate 0 (e.g. age/price 0).
+  if (text === '') return '';
   return String(text).replace(/[_*[\]()~`>#+=|{}.!-]/g, '\\$&');
 }
 
