@@ -137,16 +137,24 @@ export default function BookingsCalendar() {
       setClientResults([]);
       return;
     }
+    const ctrl = new AbortController();
     const tmr = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/admin/clients/search?q=${encodeURIComponent(q)}`);
+        const res = await fetch(`/api/admin/clients/search?q=${encodeURIComponent(q)}`, {
+          signal: ctrl.signal,
+        });
         const data = await res.json();
         if (res.ok) setClientResults(data.clients || []);
       } catch {
-        /* ignore */
+        /* ignore (includes AbortError when a newer search supersedes this one) */
       }
     }, 300);
-    return () => clearTimeout(tmr);
+    // Abort the in-flight request on the next keystroke so a slow earlier
+    // response can't land after — and overwrite — a newer one.
+    return () => {
+      clearTimeout(tmr);
+      ctrl.abort();
+    };
   }, [clientQuery, clientMode, chosen]);
 
   // Per-day occupancy map: { 'yyyy-MM-dd': {count, hasPending, hasConfirmed} }

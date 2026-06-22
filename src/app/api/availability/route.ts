@@ -78,8 +78,15 @@ export async function GET(request: NextRequest) {
     });
 
     if (error) {
-      console.error('Availability check error:', error);
-      // Return empty array if function doesn't exist yet
+      // Degraded mode: we couldn't compute unavailable dates. Return an empty
+      // set so the calendar still renders. This cannot cause an overbooking —
+      // the booking INSERT trigger (migration 005) is the authoritative capacity
+      // guard; at worst a full day briefly shows as available until the DB
+      // recovers. Log loudly so the fault is visible rather than silently masked.
+      console.error(
+        '[AVAILABILITY] get_unavailable_dates failed — returning all dates as available (degraded):',
+        error
+      );
       return NextResponse.json({ unavailableDates: [] });
     }
 

@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
       .neq('status', 'cancelled')
       .neq('status', 'rejected')
       .order('start_date', { ascending: true }),
-    db.from('app_settings').select('max_capacity').eq('id', 1).single(),
+    db.from('app_settings').select('max_capacity').eq('id', 1).maybeSingle(),
   ]);
 
   return NextResponse.json({

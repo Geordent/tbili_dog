@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Standalone Node build/utility scripts (CommonJS, run via `node`).
+    // They legitimately use require() and aren't part of the app bundle.
+    "scripts/**",
   ]),
 ]);
 

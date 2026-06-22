@@ -29,17 +29,30 @@ export default async function ClientsPage({ params }: PageProps) {
     { auth: { autoRefreshToken: false, persistSession: false } }
   );
 
-  const [{ data: profiles }, { data: pets }, { data: bookings }, usersRes] = await Promise.all([
+  // Cap the list to the most recent N clients so the page can't grow unbounded
+  // as the client base scales. Pets/bookings are then loaded only for these
+  // clients (bounded) rather than fetching the whole tables.
+  const CLIENTS_LIMIT = 500;
+
+  const [{ data: profiles }, usersRes] = await Promise.all([
     db
       .from('profiles')
       .select('id, auth_user_id, full_name, phone, telegram_username, role, created_at')
-      .order('created_at', { ascending: false }),
-    db.from('pets').select('owner_id, name, breed'),
-    db
-      .from('bookings')
-      .select('id, user_id, start_date, end_date, service_type, status, total_price'),
+      .order('created_at', { ascending: false })
+      .limit(CLIENTS_LIMIT),
     db.auth.admin.listUsers({ page: 1, perPage: 1000 }),
   ]);
+
+  const ownerIds = (profiles ?? []).map((p) => p.id);
+  const [{ data: pets }, { data: bookings }] = await Promise.all([
+    db.from('pets').select('owner_id, name, breed').in('owner_id', ownerIds),
+    db
+      .from('bookings')
+      .select('id, user_id, start_date, end_date, service_type, status, total_price')
+      .in('user_id', ownerIds),
+  ]);
+
+  const capped = (profiles?.length ?? 0) >= CLIENTS_LIMIT;
 
   const emailById = new Map<string, string>();
   for (const u of usersRes.data?.users ?? []) emailById.set(u.id, u.email ?? '');
@@ -114,7 +127,7 @@ export default async function ClientsPage({ params }: PageProps) {
           <p className="text-sm text-gray-500 mt-1">Зарегистрированные пользователи сайта</p>
         </div>
 
-        <ClientsTable clients={clients} />
+        <ClientsTable clients={clients} capped={capped} limit={CLIENTS_LIMIT} />
       </div>
     </div>
   );
