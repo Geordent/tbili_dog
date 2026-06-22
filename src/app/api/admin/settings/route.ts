@@ -77,41 +77,16 @@ export async function PUT(request: NextRequest) {
   const db = adminDb();
   const { services, settings } = parsed.data;
 
-  // Update each service price/min_days/active
-  for (const s of services) {
-    const { error } = await db
-      .from('services')
-      .update({
-        price_per_day: s.price_per_day,
-        min_days: s.min_days,
-        active: s.active,
-        price_on_request: s.price_on_request,
-      })
-      .eq('id', s.id);
-    if (error) {
-      console.error('[ADMIN] service update error:', error);
-      return NextResponse.json({ error: 'Failed to update services' }, { status: 500 });
-    }
-  }
+  // Apply all service + settings updates in a single transaction (see
+  // migration 016). Previously these were separate REST UPDATEs, so a partial
+  // failure could leave prices and capacity inconsistent.
+  const { error } = await db.rpc('update_business_settings', {
+    p_services: services,
+    p_settings: settings,
+  });
 
-  // Update the single settings row
-  const { error: settingsError } = await db
-    .from('app_settings')
-    .update({
-      week_discount: settings.week_discount,
-      second_pet_discount: settings.second_pet_discount,
-      max_capacity: settings.max_capacity,
-      max_per_owner: settings.max_per_owner,
-      contact_phone: settings.contact_phone,
-      contact_instagram: settings.contact_instagram,
-      contact_telegram: settings.contact_telegram,
-      pricing_mode: settings.pricing_mode,
-      announcement: settings.announcement,
-    })
-    .eq('id', 1);
-
-  if (settingsError) {
-    console.error('[ADMIN] settings update error:', settingsError);
+  if (error) {
+    console.error('[ADMIN] settings update error:', error);
     return NextResponse.json({ error: 'Failed to update settings' }, { status: 500 });
   }
 

@@ -73,7 +73,17 @@ export async function PATCH(
     return NextResponse.json({ error: 'Нет изменений' }, { status: 400 });
   }
 
-  const { error } = await db.from('bookings').update(update).eq('id', id);
+  // Compare-and-swap: only touch the row while it is still NOT completed. The
+  // `completed` guard above reads the status, but it could flip between that
+  // read and this write (e.g. another admin marks it completed); re-asserting
+  // it in the WHERE makes the transition atomic. Zero rows affected ⇒ the state
+  // changed under us ⇒ ask the caller to retry.
+  const { data: updated, error } = await db
+    .from('bookings')
+    .update(update)
+    .eq('id', id)
+    .neq('status', 'completed')
+    .select('id');
   if (error) {
     const msg = (error.message || '').toLowerCase();
     const noSpots = msg.includes('not available') || msg.includes('заняты');
@@ -81,6 +91,12 @@ export async function PATCH(
     return NextResponse.json(
       { error: noSpots ? 'На эти даты нет свободных мест' : 'Не удалось сохранить' },
       { status: noSpots ? 409 : 500 }
+    );
+  }
+  if (!updated || updated.length === 0) {
+    return NextResponse.json(
+      { error: 'Бронь была изменена в другом окне — обновите страницу' },
+      { status: 409 }
     );
   }
 
