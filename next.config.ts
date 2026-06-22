@@ -51,6 +51,16 @@ const nextConfig: NextConfig = {
             key: 'Referrer-Policy',
             value: 'strict-origin-when-cross-origin',
           },
+          // Force HTTPS for ~180 days (the site is HTTPS-only on Vercel).
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=15552000; includeSubDomains',
+          },
+          // Disable powerful browser features the app does not use.
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=()',
+          },
         ],
       },
     ];

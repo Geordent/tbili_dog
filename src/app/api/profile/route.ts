@@ -49,6 +49,13 @@ export async function GET() {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
     }
 
+    // Never expose the single-use Telegram connect token via the profile API.
+    if (profile) {
+      const p = profile as Record<string, unknown>;
+      delete p.telegram_connect_token;
+      delete p.telegram_connect_expires_at;
+    }
+
     return NextResponse.json({ profile });
   } catch (error) {
     console.error('Profile GET error:', error);

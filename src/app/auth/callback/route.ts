@@ -18,7 +18,10 @@ function getAdminClient() {
 export async function GET(request: NextRequest) {
   const { searchParams, origin: requestOrigin } = new URL(request.url);
   const code = searchParams.get('code');
-  const next = searchParams.get('next') ?? '/dashboard';
+  // Only allow internal same-origin paths to prevent open redirects: a single
+  // leading slash (not protocol-relative `//`), no scheme, no backslash.
+  const rawNext = searchParams.get('next') ?? '/dashboard';
+  const next = /^\/(?!\/)[\w\-/?=&.%]*$/.test(rawNext) ? rawNext : '/dashboard';
   const errorParam = searchParams.get('error');
   const errorDescription = searchParams.get('error_description');
 
