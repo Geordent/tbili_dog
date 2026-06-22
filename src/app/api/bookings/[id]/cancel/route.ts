@@ -87,14 +87,27 @@ export async function POST(
       );
     }
 
-    const { error: updateError } = await admin
+    // Compare-and-swap: only cancel while the booking is still pending/confirmed.
+    // The status was read above, but an admin could mark it completed in the
+    // meantime; re-asserting the allowed statuses in the WHERE makes the cancel
+    // atomic, so a user can't revert a just-completed booking. Zero rows ⇒ the
+    // state changed under us.
+    const { data: cancelled, error: updateError } = await admin
       .from('bookings')
       .update({ status: 'cancelled' })
-      .eq('id', booking.id);
+      .eq('id', booking.id)
+      .in('status', ['pending', 'confirmed'])
+      .select('id');
 
     if (updateError) {
       console.error('[CANCEL] update error:', updateError);
       return NextResponse.json({ error: 'Failed to cancel booking' }, { status: 500 });
+    }
+    if (!cancelled || cancelled.length === 0) {
+      return NextResponse.json(
+        { error: 'Статус брони изменился — обновите страницу' },
+        { status: 409 }
+      );
     }
 
     await notifyAdminCancellation(
