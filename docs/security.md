@@ -17,6 +17,9 @@ TELEGRAM_BOT_TOKEN=123456789:ABC...   # SECRET - never expose!
 TELEGRAM_ADMIN_GROUP_ID=-1001234...   # Forum group ID
 TELEGRAM_ADMIN_CONTROL_THREAD_ID=219  # Admin panel thread ID
 TELEGRAM_WEBHOOK_SECRET=your-secret   # SECRET - for webhook verification
+
+# Vercel Cron
+CRON_SECRET=your-cron-secret          # SECRET - guards /api/cron/expire-pending
 ```
 
 ### Webhook Secret Setup
@@ -74,6 +77,32 @@ TELEGRAM_WEBHOOK_SECRET=your-secret   # SECRET - for webhook verification
 - Regular `npm audit` checks recommended
 - No high/critical vulnerabilities
 
+## Аудит безопасности (2026-06-22)
+
+Проведён полный аудит (баги / гонки / уязвимости). Все **High** и приоритетные **Medium**
+закрыты и задеплоены (PR #28–#36):
+
+| ID | Находка | Статус |
+|----|---------|--------|
+| H1 | Секрет Telegram-вебхука был необязателен (можно было слать поддельные апдейты) | ✅ Обязателен, fail-closed |
+| H2 | CSV/формула-инъекция в Excel-отчёте | ✅ Экранирование `= + - @` |
+| H3 | `/api/bookings` тарифицировал отключённые/«по договорённости» услуги | ✅ Учёт active + on_request |
+| H4 | Авто-отмена pending дёргалась с публичного GET (запись в БД) | ✅ Перенесено в Vercel Cron под `CRON_SECRET` |
+| H5 | Сопоставление телефонов по последним 9 цифрам → уведомление чужому | ✅ Точный матч (`toFullPhone`) |
+| H6 | Админ-списки грузили все строки без пагинации | ✅ Кап + `.in()`, пагинация `listUsers` |
+| M2 | Гонка статусов брони (last-writer-wins) | ✅ Compare-and-swap + 409 |
+| M3 | Несатомарное сохранение настроек | ✅ Транзакционный RPC (миграция 016) |
+| M5–M9 | Гонка гостевого профиля, владелец фото, fail-open, AbortController, `.maybeSingle()` | ✅ Закрыто |
+| L1/L2/L6/L7/L8 | Утечка connect-токена, open-redirect, потеря `0`, разбор возраста, HSTS/Permissions-Policy | ✅ Закрыто |
+
+**Отложено (низкий риск / продуктовое решение):** CSP с nonce, rate-limit IP из доверенного
+заголовка (L3), nullable phone для админ-профилей (L10), middleware `getUser` (L9), скидка
+за 2-го питомца (L4), `name_ru` cleanup. См. [improvement-plan.md](improvement-plan.md).
+
+**Поведение бронирования (после аудита):** нельзя создать/перенести бронь на прошедшую дату;
+прошлые заказы (после даты выезда) — «только просмотр», редактируется лишь заметка;
+неподтверждённые брони на прошедший день авто-отменяются (миграция 017).
+
 ## Supabase RLS Policies
 
 Run this migration to ensure proper RLS setup:
@@ -92,6 +121,8 @@ Tables protected:
 
 - [ ] Generate and set `TELEGRAM_WEBHOOK_SECRET`
 - [ ] Update webhook with `setWebhook` including `secret_token`
+- [ ] Generate and set `CRON_SECRET` (Vercel) — guards `/api/cron/expire-pending`
+- [ ] Apply all migrations incl. `016` (settings RPC) and `017` (pending expiry)
 - [ ] Run RLS migration `004_rls_service_role.sql` in Supabase
 - [ ] Verify RLS is enabled in Supabase Dashboard
 - [ ] Run `npm audit` periodically
