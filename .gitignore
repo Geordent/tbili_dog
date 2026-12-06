@@ -48,3 +48,6 @@ next-env.d.ts
 
 # generated production SQL bundle (regenerate via scripts/build-prod-bundle.js)
 /supabase/_prod_bundle.sql
+
+# Claude Code local settings (may contain secrets/tokens)
+.claude/settings.local.json
