@@ -805,6 +805,77 @@ bot.command('admin', async (ctx) => {
 // NOTE: Old bot.hears() handlers removed - all admin functionality now uses inline keyboard callbacks
 
 // ============================================
+// BOOKING STATUS TRANSITIONS FROM TELEGRAM BUTTONS
+// ============================================
+
+const STATUS_LABELS_RU: Record<string, string> = {
+  pending: 'ожидает',
+  confirmed: 'подтверждена',
+  rejected: 'отклонена',
+  cancelled: 'отменена',
+  completed: 'завершена',
+};
+
+type TransitionResult =
+  | { ok: true }
+  | { ok: false; reason: 'not_found' | 'wrong_status' | 'error'; currentStatus?: string };
+
+/**
+ * Atomically move a booking to `to` only while it is in one of `allowedFrom`.
+ * The status is re-asserted in the UPDATE's WHERE (compare-and-swap), so a
+ * stale button or a concurrent client cancel can never overwrite a newer state.
+ */
+async function transitionBookingStatus(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  bookingId: string,
+  allowedFrom: string[],
+  to: 'confirmed' | 'rejected' | 'cancelled'
+): Promise<TransitionResult> {
+  const { data: updated, error } = await supabase
+    .from('bookings')
+    .update({ status: to })
+    .eq('id', bookingId)
+    .in('status', allowedFrom)
+    .select('id');
+
+  if (error) {
+    console.error('[CALLBACK] status transition failed:', error);
+    return { ok: false, reason: 'error' };
+  }
+  if (updated && updated.length > 0) return { ok: true };
+
+  // Zero rows: either no such booking, or it is no longer in an allowed state.
+  const { data: current } = await supabase
+    .from('bookings')
+    .select('status')
+    .eq('id', bookingId)
+    .maybeSingle();
+  if (!current) return { ok: false, reason: 'not_found' };
+  return { ok: false, reason: 'wrong_status', currentStatus: current.status as string };
+}
+
+async function replyTransitionFailure(
+  ctx: {
+    reply: (text: string, other?: { message_thread_id?: number }) => Promise<unknown>;
+    callbackQuery: { message?: { message_thread_id?: number } };
+  },
+  result: Extract<TransitionResult, { ok: false }>,
+  verb: string
+): Promise<void> {
+  const threadId = ctx.callbackQuery.message?.message_thread_id;
+  let text: string;
+  if (result.reason === 'not_found') {
+    text = '❌ Заказ не найден';
+  } else if (result.reason === 'wrong_status') {
+    const label = STATUS_LABELS_RU[result.currentStatus ?? ''] ?? result.currentStatus ?? '?';
+    text = `⚠️ Нельзя ${verb}: бронь уже «${label}». Обновите список броней.`;
+  } else {
+    text = '❌ Ошибка базы данных, попробуйте ещё раз';
+  }
+  await ctx.reply(text, { message_thread_id: threadId });
+}
+
+// ============================================
 // UNIFIED CALLBACK QUERY ROUTER
 // All callback_query handling in one place for reliability
 // ============================================
@@ -1174,13 +1245,9 @@ bot.on('callback_query:data', async (ctx) => {
 
       await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
 
-      const { error } = await supabase
-        .from('bookings')
-        .update({ status: 'confirmed' })
-        .eq('id', bookingId);
-
-      if (error) {
-        await ctx.reply('❌ Ошибка при подтверждении');
+      const confirmed = await transitionBookingStatus(supabase, bookingId, ['pending'], 'confirmed');
+      if (!confirmed.ok) {
+        await replyTransitionFailure(ctx, confirmed, 'подтвердить');
         return;
       }
 
@@ -1206,13 +1273,14 @@ bot.on('callback_query:data', async (ctx) => {
 
       await ctx.answerCallbackQuery({ text: '⏳ Отменяем...' });
 
-      const { error } = await supabase
-        .from('bookings')
-        .update({ status: 'cancelled' })
-        .eq('id', bookingId);
-
-      if (error) {
-        await ctx.reply('❌ Ошибка при отмене');
+      const cancelled = await transitionBookingStatus(
+        supabase,
+        bookingId,
+        ['pending', 'confirmed'],
+        'cancelled'
+      );
+      if (!cancelled.ok) {
+        await replyTransitionFailure(ctx, cancelled, 'отменить');
         return;
       }
 
@@ -1287,13 +1355,12 @@ bot.on('callback_query:data', async (ctx) => {
 
       await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
 
-      const { error } = await supabase
-        .from('bookings')
-        .update({ status: 'confirmed' })
-        .eq('id', bookingId);
-
-      if (error) {
-        await ctx.reply('❌ Ошибка: заказ не найден');
+      // Compare-and-swap: only a still-pending booking may be confirmed. Without
+      // this guard a stale "Confirm" button resurrected bookings the client had
+      // already cancelled (and told the client they were confirmed).
+      const confirmed = await transitionBookingStatus(supabase, bookingId, ['pending'], 'confirmed');
+      if (!confirmed.ok) {
+        await replyTransitionFailure(ctx, confirmed, 'подтвердить');
         return;
       }
 
@@ -1323,13 +1390,16 @@ bot.on('callback_query:data', async (ctx) => {
 
       await ctx.answerCallbackQuery({ text: '⏳ Отклоняем...' });
 
-      const { error } = await supabase
-        .from('bookings')
-        .update({ status: 'rejected' })
-        .eq('id', bookingId);
-
-      if (error) {
-        await ctx.reply('❌ Ошибка: заказ не найден');
+      // Same guard as confirm: pending or confirmed bookings can be rejected;
+      // cancelled / already rejected / completed ones are left untouched.
+      const rejected = await transitionBookingStatus(
+        supabase,
+        bookingId,
+        ['pending', 'confirmed'],
+        'rejected'
+      );
+      if (!rejected.ok) {
+        await replyTransitionFailure(ctx, rejected, 'отклонить');
         return;
       }
 
@@ -1373,13 +1443,17 @@ bot.on('callback_query:data', async (ctx) => {
 
       const profile = booking.profiles as unknown as { full_name: string; phone: string } | null;
       const clientPhone = profile?.phone || 'Не указан';
+      // Name and phone come from the public booking form — escape them for HTML
+      // parse_mode (a crafted name could otherwise break the message or inject
+      // links into the admin chat).
+      const safePhone = escapeHtml(clientPhone);
       const phoneLink = clientPhone !== 'Не указан'
-        ? `<a href="tel:${clientPhone.replace(/\s/g, '')}">${clientPhone}</a>`
-        : clientPhone;
+        ? `<a href="tel:${escapeHtml(clientPhone.replace(/[^\d+]/g, ''))}">${safePhone}</a>`
+        : safePhone;
 
       await ctx.api.sendMessage(ctx.chat!.id,
         `📞 <b>Контакт клиента</b>\n\n` +
-        `👤 <b>Имя:</b> ${profile?.full_name || 'Клиент'}\n` +
+        `👤 <b>Имя:</b> ${escapeHtml(profile?.full_name || 'Клиент')}\n` +
         `📱 <b>Телефон:</b> ${phoneLink}`,
         { parse_mode: 'HTML', message_thread_id: threadId }
       );
