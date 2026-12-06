@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { getAdminContext } from '@/lib/admin';
-import { todayInTbilisi } from '@/lib/dates';
+import { validateStayDates, STAY_DATE_MESSAGES, isValidIsoDate, inclusiveDays, MAX_AVAILABILITY_RANGE_DAYS } from '@/lib/booking-dates';
 
 function adminDb() {
   return createClient(
@@ -27,8 +27,11 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const from = searchParams.get('from') || '';
   const to = searchParams.get('to') || '';
-  if (!DATE.test(from) || !DATE.test(to)) {
+  if (!DATE.test(from) || !DATE.test(to) || !isValidIsoDate(from) || !isValidIsoDate(to)) {
     return NextResponse.json({ error: 'from/to required (YYYY-MM-DD)' }, { status: 400 });
+  }
+  if (to < from || inclusiveDays(from, to) > MAX_AVAILABILITY_RANGE_DAYS) {
+    return NextResponse.json({ error: 'Слишком широкий период' }, { status: 400 });
   }
 
   const db = adminDb();
@@ -77,12 +80,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Проверьте поля', details: parsed.error.flatten() }, { status: 400 });
   }
   const d = parsed.data;
-  if (d.endDate < d.startDate) {
-    return NextResponse.json({ error: 'Дата выезда раньше заезда' }, { status: 400 });
-  }
-  if (d.startDate < todayInTbilisi()) {
+  const dateError = validateStayDates(d.startDate, d.endDate);
+  if (dateError) {
     return NextResponse.json(
-      { error: 'Нельзя создать бронь на прошедшую дату' },
+      {
+        error:
+          dateError === 'past'
+            ? 'Нельзя создать бронь на прошедшую дату'
+            : STAY_DATE_MESSAGES[dateError],
+      },
       { status: 400 }
     );
   }

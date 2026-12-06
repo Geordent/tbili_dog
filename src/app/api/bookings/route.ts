@@ -11,7 +11,7 @@ import { bookingFormSchema } from '@/lib/validations';
 import { getServiceName, calculateDays, calculateTotalPrice } from '@/config/pricing';
 import { getPricingConfig, getServices, getAppSettings } from '@/lib/settings';
 import { toFullPhone } from '@/lib/phone';
-import { todayInTbilisi } from '@/lib/dates';
+import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 
 // ============================================
@@ -328,16 +328,12 @@ export async function POST(request: NextRequest) {
 
     const data = validationResult.data;
 
-    // Date sanity: end on/after start, and never in the past (authoritative —
-    // the client picker can be bypassed with a crafted request).
-    if (data.endDate < data.startDate) {
-      return NextResponse.json({ error: 'Дата выезда раньше заезда' }, { status: 400 });
-    }
-    if (data.startDate < todayInTbilisi()) {
-      return NextResponse.json(
-        { error: 'Нельзя забронировать прошедшую дату' },
-        { status: 400 }
-      );
+    // Date sanity (authoritative — the client picker can be bypassed with a
+    // crafted request): real calendar dates, end on/after start, never in the
+    // past, and a bounded stay length (the availability check loops per day).
+    const dateError = validateStayDates(data.startDate, data.endDate);
+    if (dateError) {
+      return NextResponse.json({ error: STAY_DATE_MESSAGES[dateError] }, { status: 400 });
     }
 
     // ============================================
