@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getAdminContext } from '@/lib/admin';
+import { validateAvailabilityWindow } from '@/lib/booking-dates';
 
 function getAdminClient() {
   return createClient(
@@ -26,6 +27,13 @@ export async function GET(request: NextRequest) {
         { error: 'Missing from or to date parameters' },
         { status: 400 }
       );
+    }
+
+    // Bound the window: get_unavailable_dates() builds one row per day, so an
+    // unbounded range (e.g. 2000..9999) is a cheap way to load the database.
+    const windowError = validateAvailabilityWindow(fromDate, toDate);
+    if (windowError) {
+      return NextResponse.json({ error: windowError }, { status: 400 });
     }
 
     const supabase = getAdminClient();

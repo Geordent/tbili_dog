@@ -8,6 +8,7 @@ import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { getAdminContext } from '@/lib/admin';
 import { todayInTbilisi } from '@/lib/dates';
+import { validateStayRange, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { notifyClientBookingStatus } from '@/lib/telegram-notify';
 
 function adminDb() {
@@ -68,6 +69,17 @@ export async function PATCH(
   const effectiveStart = p.startDate ?? (current.start_date as string);
   if (p.endDate && p.endDate < effectiveStart) {
     return NextResponse.json({ error: 'Дата выезда раньше заезда' }, { status: 400 });
+  }
+  // Real calendar dates + bounded stay length when either date is being edited
+  // (the past-start rule above is intentionally not applied to ongoing stays).
+  if (p.startDate || p.endDate) {
+    const rangeError = validateStayRange(
+      effectiveStart,
+      p.endDate ?? (current.end_date as string)
+    );
+    if (rangeError) {
+      return NextResponse.json({ error: STAY_DATE_MESSAGES[rangeError] }, { status: 400 });
+    }
   }
 
   const update: Record<string, unknown> = {};

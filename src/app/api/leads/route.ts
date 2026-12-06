@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { phoneRegex } from '@/lib/validations';
 import { getServices, getAppSettings } from '@/lib/settings';
 import { PRICING, type ServiceType } from '@/config/pricing';
+import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 
 // ---- Telegram config (same env as bookings) ----
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
@@ -186,8 +187,11 @@ export async function POST(request: NextRequest) {
     if (!data.startDate || !data.endDate) {
       return NextResponse.json({ error: 'Укажите даты заезда и выезда' }, { status: 400 });
     }
-    if (data.endDate < data.startDate) {
-      return NextResponse.json({ error: 'Дата выезда раньше заезда' }, { status: 400 });
+    // Same rules as /api/bookings: real dates, end >= start, not in the past
+    // (previously missing here, so a lead could back-date a hold), bounded length.
+    const dateError = validateStayDates(data.startDate, data.endDate);
+    if (dateError) {
+      return NextResponse.json({ error: STAY_DATE_MESSAGES[dateError] }, { status: 400 });
     }
 
     const db = adminDb();
