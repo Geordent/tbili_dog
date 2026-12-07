@@ -193,7 +193,8 @@
       "rejected": "Rejected",
       "cancelled": "Cancelled",
       "completed": "Completed"
-    }
+    },
+    "statusReason": "Reason"
   },
   "onboarding": {
     "phoneTitle": "Enter your phone number",

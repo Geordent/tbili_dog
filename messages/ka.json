@@ -193,7 +193,8 @@
       "rejected": "უარყოფილი",
       "cancelled": "გაუქმებული",
       "completed": "დასრულებული"
-    }
+    },
+    "statusReason": "მიზეზი"
   },
   "onboarding": {
     "phoneTitle": "მიუთითეთ საკონტაქტო ნომერი",

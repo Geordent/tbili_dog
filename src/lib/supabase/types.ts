@@ -106,6 +106,8 @@ export interface Database {
           total_price: number;
           notes: string | null;
           status: BookingStatus;
+          /** Reason shown to the client on rejection / cancellation (migration 021). */
+          status_reason?: string | null;
           telegram_message_id: number | null;
           created_at: string;
           updated_at: string;

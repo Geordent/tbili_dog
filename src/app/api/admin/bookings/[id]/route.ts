@@ -10,6 +10,7 @@ import { getAdminContext } from '@/lib/admin';
 import { todayInTbilisi } from '@/lib/dates';
 import { validateStayRange, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { notifyClientBookingStatus } from '@/lib/telegram-notify';
+import { MAX_STATUS_REASON } from '@/lib/booking-reasons';
 
 function adminDb() {
   return createClient(
@@ -28,6 +29,8 @@ const patchSchema = z.object({
   serviceType: z.enum(['hotel', 'daycare', 'grooming']).optional(),
   totalPrice: z.union([z.number(), z.string()]).optional(),
   notes: z.string().max(2000).optional(),
+  // Shown to the client with a rejection / cancellation (optional).
+  reason: z.string().trim().max(MAX_STATUS_REASON).optional(),
 });
 
 export async function PATCH(
@@ -83,7 +86,11 @@ export async function PATCH(
   }
 
   const update: Record<string, unknown> = {};
-  if (p.status !== undefined) update.status = p.status;
+  if (p.status !== undefined) {
+    update.status = p.status;
+    update.status_reason =
+      p.status === 'rejected' || p.status === 'cancelled' ? p.reason || null : null;
+  }
   if (p.startDate !== undefined) update.start_date = p.startDate;
   if (p.endDate !== undefined) update.end_date = p.endDate;
   if (p.serviceType !== undefined) {
@@ -141,13 +148,17 @@ export async function PATCH(
   }
 
   // Notify the client on confirm/reject/cancel (best-effort; guests have no link).
+  // null = no message for this change; false = the client could not be
+  // reached in Telegram, so the admin UI tells the admin to contact them.
+  let clientNotified: boolean | null = null;
   if (p.status === 'confirmed' || p.status === 'rejected' || p.status === 'cancelled') {
     try {
-      await notifyClientBookingStatus(db, id, p.status);
+      clientNotified = await notifyClientBookingStatus(db, id, p.status, p.reason || null);
     } catch (e) {
       console.error('[ADMIN BOOKING] client notify failed:', e);
+      clientNotified = false;
     }
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, clientNotified });
 }

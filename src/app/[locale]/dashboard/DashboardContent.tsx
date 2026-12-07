@@ -601,6 +601,12 @@ export default function DashboardContent({
                           </span>
                         </div>
                       </div>
+                      {(booking.status === 'rejected' || booking.status === 'cancelled') &&
+                        booking.status_reason && (
+                          <p className="mt-3 text-sm text-gray-600">
+                            {t('dashboard.statusReason')}: {booking.status_reason}
+                          </p>
+                        )}
                       {(booking.status === 'pending' || booking.status === 'confirmed') && (
                         <div className="mt-3 pt-3 border-t border-gray-100 flex justify-end">
                           <button

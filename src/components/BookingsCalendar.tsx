@@ -31,6 +31,7 @@ import {
   AlertCircle,
   Search,
 } from 'lucide-react';
+import { REJECT_REASONS, MAX_STATUS_REASON } from '@/lib/booking-reasons';
 
 type ServiceType = 'hotel' | 'daycare' | 'grooming';
 
@@ -108,6 +109,13 @@ export default function BookingsCalendar() {
   // Inline note editor for frozen (past) bookings — only the note is editable.
   const [noteEditId, setNoteEditId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+
+  // Reject / cancel with an optional reason shown to the client.
+  const [reasonFor, setReasonFor] = useState<{ id: string; status: 'rejected' | 'cancelled' } | null>(null);
+  const [reasonChoice, setReasonChoice] = useState<string>('ns');
+  const [reasonText, setReasonText] = useState('');
+  // Shown after a status change the client could not be told about.
+  const [notice, setNotice] = useState('');
 
   // Navigation bounds: one year back/forward (no point paging further).
   const startBound = useMemo(() => addMonths(startOfMonth(today), -12), [today]);
@@ -289,18 +297,29 @@ export default function BookingsCalendar() {
     }
   };
 
-  const setStatus = async (id: string, status: string) => {
+  const setStatus = async (id: string, status: string, reason?: string) => {
     if (busy) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       const res = await fetch(`/api/admin/bookings/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(reason ? { status, reason } : { status }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Ошибка');
+      if (data.clientNotified === false) {
+        const b = bookings.find((x) => x.id === id);
+        const contact = [b?.profiles?.phone, b?.profiles?.telegram_username ? `@${b.profiles.telegram_username.replace(/^@/, '')}` : null]
+          .filter(Boolean)
+          .join(', ');
+        setNotice(
+          `Клиент не получил уведомление в Telegram (не привязан). Сообщите ему сами${contact ? `: ${contact}` : ''}.`
+        );
+      }
+      setReasonFor(null);
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка');
@@ -419,6 +438,15 @@ export default function BookingsCalendar() {
               <p className="mb-3 inline-flex items-center gap-1 text-red-600 text-sm">
                 <AlertCircle className="w-4 h-4" /> {error}
               </p>
+            )}
+            {notice && (
+              <div className="mb-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800 flex gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="flex-1">{notice}</span>
+                <button type="button" onClick={() => setNotice('')} className="text-amber-600">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             )}
 
             {/* Create / edit form */}
@@ -641,14 +669,67 @@ export default function BookingsCalendar() {
                                 <Check className="w-3.5 h-3.5" /> Подтвердить
                               </button>
                             )}
-                            {b.status === 'pending' && (
-                              <button type="button" disabled={busy} onClick={() => setStatus(b.id, 'rejected')}
+                            {reasonFor?.id === b.id ? (
+                              <div className="w-full space-y-2 p-3 rounded-xl bg-red-50/50 border border-red-100">
+                                <p className="text-xs font-medium text-gray-700">
+                                  Причина (клиент увидит её в кабинете и в Telegram)
+                                </p>
+                                {Object.entries(REJECT_REASONS).map(([code, text]) => (
+                                  <label key={code} className="flex items-start gap-2 text-xs text-gray-700">
+                                    <input type="radio" name={`reason-${b.id}`} checked={reasonChoice === code}
+                                      onChange={() => setReasonChoice(code)} className="mt-0.5" />
+                                    {text}
+                                  </label>
+                                ))}
+                                <label className="flex items-start gap-2 text-xs text-gray-700">
+                                  <input type="radio" name={`reason-${b.id}`} checked={reasonChoice === 'custom'}
+                                    onChange={() => setReasonChoice('custom')} className="mt-0.5" />
+                                  Своя причина
+                                </label>
+                                {reasonChoice === 'custom' && (
+                                  <textarea className="input w-full" rows={2} maxLength={MAX_STATUS_REASON}
+                                    value={reasonText} onChange={(e) => setReasonText(e.target.value)}
+                                    placeholder="Коротко, это увидит клиент" />
+                                )}
+                                <label className="flex items-start gap-2 text-xs text-gray-700">
+                                  <input type="radio" name={`reason-${b.id}`} checked={reasonChoice === 'none'}
+                                    onChange={() => setReasonChoice('none')} className="mt-0.5" />
+                                  Без причины
+                                </label>
+                                <div className="flex gap-2 pt-1">
+                                  <button type="button"
+                                    disabled={busy || (reasonChoice === 'custom' && !reasonText.trim())}
+                                    onClick={() =>
+                                      setStatus(
+                                        b.id,
+                                        reasonFor.status,
+                                        reasonChoice === 'none'
+                                          ? undefined
+                                          : reasonChoice === 'custom'
+                                          ? reasonText.trim()
+                                          : (REJECT_REASONS as Record<string, string>)[reasonChoice]
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1 px-3 py-2 text-xs text-white bg-red-500 hover:bg-red-600 rounded-lg disabled:opacity-50">
+                                    {reasonFor.status === 'rejected' ? 'Отклонить' : 'Отменить бронь'}
+                                  </button>
+                                  <button type="button" onClick={() => setReasonFor(null)}
+                                    className="px-3 py-2 text-xs text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg">
+                                    Назад
+                                  </button>
+                                </div>
+                              </div>
+                            ) : null}
+                            {b.status === 'pending' && reasonFor?.id !== b.id && (
+                              <button type="button" disabled={busy}
+                                onClick={() => { setReasonFor({ id: b.id, status: 'rejected' }); setReasonChoice('ns'); setReasonText(''); }}
                                 className="inline-flex items-center gap-1 px-3 py-2 text-xs text-red-600 bg-red-50 hover:bg-red-100 rounded-lg">
                                 <X className="w-3.5 h-3.5" /> Отклонить
                               </button>
                             )}
-                            {b.status === 'confirmed' && (
-                              <button type="button" disabled={busy} onClick={() => setStatus(b.id, 'cancelled')}
+                            {b.status === 'confirmed' && reasonFor?.id !== b.id && (
+                              <button type="button" disabled={busy}
+                                onClick={() => { setReasonFor({ id: b.id, status: 'cancelled' }); setReasonChoice('custom'); setReasonText(''); }}
                                 className="inline-flex items-center gap-1 px-3 py-2 text-xs text-red-600 bg-red-50 hover:bg-red-100 rounded-lg">
                                 <Ban className="w-3.5 h-3.5" /> Отменить
                               </button>
