@@ -12,6 +12,8 @@
 // Never throws; never blocks longer than ~5 s.
 // ============================================
 
+import { callTelegram } from '@/lib/bot-token';
+
 const THROTTLE_MS = 10 * 60_000;
 const lastSent = new Map<string, number>();
 
@@ -47,12 +49,11 @@ export async function alertAdmin(
   const message = describe(error);
   console.error(`[ALERT] ${source}: ${message}`, context ?? '');
 
-  const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId =
     process.env.TELEGRAM_ALERT_CHAT_ID ||
     process.env.TELEGRAM_ADMIN_GROUP_ID ||
     process.env.TELEGRAM_ADMIN_CHAT_ID;
-  if (!token || !chatId) return;
+  if (!chatId) return;
 
   const key = `${source}|${message.slice(0, 120)}`;
   const now = Date.now();
@@ -75,21 +76,16 @@ export async function alertAdmin(
     '';
   const threadId = parseInt(threadRaw, 10);
 
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        ...(Number.isFinite(threadId) && threadId > 0 ? { message_thread_id: threadId } : {}),
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) console.error('[ALERT] Telegram responded', res.status);
-  } catch (e) {
-    console.error('[ALERT] could not deliver alert:', describe(e));
-  }
+  const res = await callTelegram(
+    'sendMessage',
+    {
+      chat_id: chatId,
+      text,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      ...(Number.isFinite(threadId) && threadId > 0 ? { message_thread_id: threadId } : {}),
+    },
+    5000
+  );
+  if (!res.ok) console.error('[ALERT] could not deliver alert:', res.description);
 }

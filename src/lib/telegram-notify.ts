@@ -9,6 +9,7 @@ import { createClient } from '@supabase/supabase-js';
 import { format, parseISO } from 'date-fns';
 import { getServiceName, type ServiceType } from '@/config/pricing';
 import { toFullPhone } from '@/lib/phone';
+import { callTelegram } from '@/lib/bot-token';
 
 // Match the concrete admin-client type used by callers (createClient with
 // options) so it accepts their clients and resolves row types (not `never`).
@@ -40,27 +41,14 @@ function fmtDate(dateStr: string): string {
 
 /** Low-level: send an HTML DM to a Telegram user. Returns true on success. */
 export async function sendTelegramDM(chatId: number, text: string): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return false;
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-      }),
-      // A hung Telegram call must not hold the API route open.
-      signal: AbortSignal.timeout(8000),
-    });
-    const json = await res.json();
-    return Boolean(json.ok);
-  } catch (e) {
-    console.error('[NOTIFY] sendTelegramDM failed:', e);
-    return false;
-  }
+  const res = await callTelegram('sendMessage', {
+    chat_id: chatId,
+    text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+  });
+  if (!res.ok) console.error('[NOTIFY] sendTelegramDM failed:', res.description);
+  return res.ok;
 }
 
 /**

@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { createSupabaseServer } from '@/lib/supabase/server';
 import { todayInTbilisi } from '@/lib/dates';
+import { callTelegram } from '@/lib/bot-token';
 
 function getAdminClient() {
   return createClient(
@@ -17,22 +18,13 @@ function getAdminClient() {
 
 /** Notify admins that a client cancelled (best-effort). */
 async function notifyAdminCancellation(bookingRef: string, clientName: string) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_ADMIN_GROUP_ID || process.env.TELEGRAM_ADMIN_CHAT_ID;
-  if (!token || !chatId) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: `🚫 Клиент отменил бронь #${bookingRef}\n👤 ${clientName}`,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch (e) {
-    console.error('[CANCEL] admin notify failed:', e);
-  }
+  if (!chatId) return;
+  const res = await callTelegram('sendMessage', {
+    chat_id: chatId,
+    text: `🚫 Клиент отменил бронь #${bookingRef}\n👤 ${clientName}`,
+  });
+  if (!res.ok) console.error('[CANCEL] admin notify failed:', res.description);
 }
 
 export async function POST(

@@ -15,9 +15,9 @@ import { quoteOrder } from '@/lib/pricing-calc';
 import { PRICING, type ServiceType } from '@/config/pricing';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { alertAdmin } from '@/lib/alert';
+import { callTelegram } from '@/lib/bot-token';
 
 // ---- Telegram config (same env as bookings) ----
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
 const TELEGRAM_ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID!;
 const TELEGRAM_ADMIN_GROUP_ID = process.env.TELEGRAM_ADMIN_GROUP_ID;
 
@@ -91,40 +91,22 @@ async function notifyAdmin(
   text: string,
   replyMarkup: object
 ): Promise<{ ok: boolean; messageId?: number }> {
-  if (!TELEGRAM_BOT_TOKEN) {
-    console.error('[LEAD] Telegram bot token missing');
-    return { ok: false };
-  }
   const chatId = TELEGRAM_ADMIN_GROUP_ID || TELEGRAM_ADMIN_CHAT_ID;
   if (!chatId) {
     console.error('[LEAD] No Telegram chat configured');
     return { ok: false };
   }
-  try {
-    const res = await fetch(
-      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text,
-          parse_mode: 'MarkdownV2',
-          reply_markup: replyMarkup,
-        }),
-        signal: AbortSignal.timeout(8000),
-      }
-    );
-    const result = await res.json();
-    if (!result.ok) {
-      console.error('[LEAD] Telegram error:', result.description);
-      return { ok: false };
-    }
-    return { ok: true, messageId: result.result.message_id };
-  } catch (e) {
-    console.error('[LEAD] Telegram send failed:', e);
+  const result = await callTelegram<{ message_id: number }>('sendMessage', {
+    chat_id: chatId,
+    text,
+    parse_mode: 'MarkdownV2',
+    reply_markup: replyMarkup,
+  });
+  if (!result.ok) {
+    console.error('[LEAD] Telegram error:', result.description);
     return { ok: false };
   }
+  return { ok: true, messageId: result.result?.message_id };
 }
 
 // ---- Handler ----
