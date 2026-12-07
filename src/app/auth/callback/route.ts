@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+import { alertAdmin } from '@/lib/alert';
 
 // Admin client to bypass RLS for profile creation
 function getAdminClient() {
@@ -118,7 +119,7 @@ export async function GET(request: NextRequest) {
             });
 
           if (insertError) {
-            console.error('Profile insert error:', insertError);
+            await alertAdmin('auth/profile-insert', insertError, { userId: user.id });
           }
         }
       }

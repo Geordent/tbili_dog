@@ -9,6 +9,7 @@ import { Bot, webhookCallback, GrammyError, HttpError, InputFile } from 'grammy'
 import type { Message } from 'grammy/types';
 import ExcelJS from 'exceljs';
 import { LRUCache } from 'lru-cache';
+import { alertAdmin } from '@/lib/alert';
 import {
   format,
   startOfMonth,
@@ -1907,18 +1908,23 @@ bot.on('message', async (ctx) => {
 });
 
 // Error handler
-bot.catch((err) => {
+// Routine Telegram responses that are not failures worth paging an admin for.
+const BENIGN_TELEGRAM_ERRORS = /message is not modified|query is too old|query ID is invalid/i;
+
+bot.catch(async (err) => {
   const ctx = err.ctx;
   console.error(`Error while handling update ${ctx.update.update_id}:`);
 
   const e = err.error;
   if (e instanceof GrammyError) {
     console.error('Error in request:', e.description);
+    if (BENIGN_TELEGRAM_ERRORS.test(e.description)) return;
   } else if (e instanceof HttpError) {
     console.error('Could not contact Telegram:', e);
   } else {
     console.error('Unknown error:', e);
   }
+  await alertAdmin('bot/handler', e, { updateId: ctx.update.update_id });
 });
 
 // ============================================
