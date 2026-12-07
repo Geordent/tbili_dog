@@ -35,9 +35,9 @@ import {
   type PricingConfig,
   type ServiceType,
   type PaymentMethod,
-  calculateTotalPrice,
   formatPrice,
 } from '@/config/pricing';
+import { quoteService, type PricePeriod } from '@/lib/pricing-calc';
 import { bookingFormSchema, type BookingFormData } from '@/lib/validations';
 import type { ServiceRow } from '@/lib/settings';
 import type { Locale } from '@/i18n/config';
@@ -84,10 +84,13 @@ export default function BookingForm({
   pricing = PRICING,
   services = [],
   pricingMode = 'fixed',
+  periods = [],
 }: {
   pricing?: PricingConfig;
   services?: ServiceRow[];
   pricingMode?: 'fixed' | 'on_request';
+  /** Active seasonal discounts / markups (same data the server prices with). */
+  periods?: PricePeriod[];
 }) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
@@ -145,6 +148,11 @@ export default function BookingForm({
   );
   const servicesOnRequest = useMemo(
     () => new Set(services.filter((s) => s.price_on_request).map((s) => s.id)),
+    [services]
+  );
+  // "from X / day" display flag (price itself is unchanged).
+  const servicesPriceFrom = useMemo(
+    () => new Set(services.filter((s) => s.price_from).map((s) => s.id)),
     [services]
   );
   // Services to render. Fallback to all (from static pricing) if config is empty.
@@ -264,25 +272,33 @@ export default function BookingForm({
       return null;
     }
 
-    const days = differenceInDays(dateRange.to, dateRange.from) + 1;
+    const start = format(dateRange.from, 'yyyy-MM-dd');
+    const end = format(dateRange.to, 'yyyy-MM-dd');
 
-    // Sum each selected service. Services flagged price-on-request are excluded
-    // from the number (the whole order is shown as negotiable elsewhere).
-    const priced = serviceTypes.filter((s) => !servicesOnRequest.has(s));
-    const acc = priced.reduce(
-      (sum, s) => {
-        const r = calculateTotalPrice(s, days, 1, pricing);
-        return {
-          basePrice: sum.basePrice + r.basePrice,
-          discount: sum.discount + r.discount,
-          total: sum.total + r.total,
-        };
-      },
-      { basePrice: 0, discount: 0, total: 0 }
-    );
+    // Same quote the server stores (lib/pricing-calc): per-day seasonal
+    // adjustments, then the week discount. Services flagged price-on-request
+    // are excluded from the number (the order is shown as negotiable).
+    const quotes = serviceTypes
+      .filter((s) => !servicesOnRequest.has(s))
+      .map((s) => quoteService(s, start, end, pricing, periods));
 
-    return { days, ...acc };
-  }, [dateRange, serviceTypes, servicesOnRequest, pricing]);
+    // Seasonal periods that touched the stay, merged across services.
+    const seasons = new Map<string, { label: string; percent: number; days: number }>();
+    for (const q of quotes) {
+      for (const p of q.periods) {
+        const prev = seasons.get(p.id);
+        if (!prev || p.days > prev.days) seasons.set(p.id, { label: p.label, percent: p.percent, days: p.days });
+      }
+    }
+
+    return {
+      days: quotes[0]?.days ?? differenceInDays(dateRange.to, dateRange.from) + 1,
+      quotes,
+      seasons: [...seasons.values()],
+      discount: quotes.reduce((sum, q) => sum + q.discount, 0),
+      total: quotes.reduce((sum, q) => sum + q.total, 0),
+    };
+  }, [dateRange, serviceTypes, servicesOnRequest, pricing, periods]);
 
   // Update form values when date range changes
   useEffect(() => {
@@ -638,7 +654,7 @@ export default function BookingForm({
                     >
                       {onRequest
                         ? (locale === 'en' ? 'by agreement' : locale === 'ru' ? 'договорная' : 'შეთანხმებით')
-                        : `${service.pricePerDay} ₾/${locale === 'en' ? 'day' : locale === 'ru' ? 'день' : 'დღე'}`}
+                        : `${servicesPriceFrom.has(key) ? (locale === 'en' ? 'from ' : locale === 'ru' ? 'от ' : '') : ''}${service.pricePerDay} ₾${servicesPriceFrom.has(key) && locale === 'ka' ? '-დან' : ''}/${locale === 'en' ? 'day' : locale === 'ru' ? 'день' : 'დღე'}`}
                     </p>
                   </button>
                 );
@@ -925,18 +941,25 @@ export default function BookingForm({
             ) : (
               priceCalculation && (
                 <div className="mb-4 p-4 bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl">
-                  {serviceTypes
-                    .filter((s) => !servicesOnRequest.has(s))
-                    .map((s) => (
-                      <div key={s} className="flex justify-between items-center mb-2">
+                  {priceCalculation.quotes.map((q) => (
+                      <div key={q.service} className="flex justify-between items-center mb-2">
                         <span className="text-sm text-gray-600">
-                          {t(`services.${s}.name`)} × {priceCalculation.days} {locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'}
+                          {t(`services.${q.service}.name`)} × {q.days} {locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'}
                         </span>
                         <span className="text-sm text-gray-600">
-                          {formatPrice(pricing.services[s].pricePerDay * priceCalculation.days)}
+                          {formatPrice(q.base)}
                         </span>
                       </div>
                     ))}
+                  {priceCalculation.seasons.map((p) => (
+                    <p key={p.label} className="text-xs text-gray-500 mb-2">
+                      {locale === 'en'
+                        ? `Includes "${p.label}": ${p.percent > 0 ? '+' : ''}${p.percent}% for ${p.days} d.`
+                        : locale === 'ru'
+                        ? `Учтено «${p.label}»: ${p.percent > 0 ? '+' : ''}${p.percent}% за ${p.days} дн.`
+                        : `გათვალისწინებულია „${p.label}“: ${p.percent > 0 ? '+' : ''}${p.percent}% ${p.days} დღე`}
+                    </p>
+                  ))}
                   {priceCalculation.discount > 0 && (
                     <div className="flex justify-between items-center mb-2">
                       <span className="text-sm text-sage-600">{t('booking.discount')}</span>

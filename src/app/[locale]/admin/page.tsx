@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import { setRequestLocale } from 'next-intl/server';
 import { getAdminContext, listAdmins } from '@/lib/admin';
 import AdminSettings from '@/components/AdminSettings';
+import { listPeriods } from '@/lib/price-periods-admin';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -28,10 +29,11 @@ export default async function AdminPage({ params }: PageProps) {
     { auth: { autoRefreshToken: false, persistSession: false } }
   );
 
-  const [{ data: services }, { data: settings }, admins] = await Promise.all([
-    db.from('services').select('id, price_per_day, min_days, active, sort_order, price_on_request').order('sort_order'),
+  const [{ data: services }, { data: settings }, admins, periods] = await Promise.all([
+    db.from('services').select('id, price_per_day, min_days, active, sort_order, price_on_request, price_from').order('sort_order'),
     db.from('app_settings').select('*').eq('id', 1).maybeSingle(),
     listAdmins(),
+    listPeriods().catch(() => []),
   ]);
 
   return (
@@ -41,6 +43,7 @@ export default async function AdminPage({ params }: PageProps) {
       adminName={admin.fullName}
       initialAdmins={admins}
       selfProfileId={admin.profileId}
+      initialPeriods={periods}
     />
   );
 }

@@ -6,6 +6,8 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { PRICING, type PricingConfig, type ServiceType } from '@/config/pricing';
+import type { PricePeriod } from '@/lib/pricing-calc';
+import { todayInTbilisi } from '@/lib/dates';
 
 function db() {
   return createClient(
@@ -49,6 +51,8 @@ export interface ServiceRow {
   sort_order: number;
   /** This service is always price-on-request, even when global mode is 'fixed' */
   price_on_request: boolean;
+  /** Show the price as "from X / day" (display only; the quote is unchanged). */
+  price_from: boolean;
 }
 
 /** Global business settings (single row). Falls back to defaults on error. */
@@ -77,9 +81,9 @@ export async function getServices(): Promise<ServiceRow[]> {
   try {
     const { data } = await db()
       .from('services')
-      .select('id, price_per_day, min_days, active, sort_order, price_on_request')
+      .select('id, price_per_day, min_days, active, sort_order, price_on_request, price_from')
       .order('sort_order', { ascending: true });
-    return (data as ServiceRow[]) ?? [];
+    return ((data as ServiceRow[]) ?? []).map((s) => ({ ...s, price_from: Boolean(s.price_from) }));
   } catch {
     return [];
   }
@@ -140,5 +144,27 @@ export async function getPricingConfig(): Promise<PricingConfig> {
     };
   } catch {
     return PRICING;
+  }
+}
+
+/**
+ * Active seasonal periods that have not ended yet (Tbilisi date). Small table,
+ * read whole. Empty array on error, so a DB hiccup prices at base rates
+ * instead of failing the booking.
+ */
+export async function getPricePeriods(): Promise<PricePeriod[]> {
+  try {
+    const { data } = await db()
+      .from('price_periods')
+      .select('id, label, start_date, end_date, adjust_percent, service_id, active')
+      .eq('active', true)
+      .gte('end_date', todayInTbilisi())
+      .order('start_date', { ascending: true });
+    return ((data as PricePeriod[]) ?? []).map((p) => ({
+      ...p,
+      adjust_percent: Number(p.adjust_percent),
+    }));
+  } catch {
+    return [];
   }
 }

@@ -25,6 +25,8 @@ const settingsSchema = z.object({
       active: z.boolean(),
       // Per-service negotiable price. Defaulted so older clients keep working.
       price_on_request: z.boolean().default(false),
+      // "from X / day" on the site (display only).
+      price_from: z.boolean().default(false),
     })
   ),
   settings: z.object({
@@ -51,7 +53,7 @@ export async function GET() {
 
   const db = adminDb();
   const [{ data: services }, { data: settings }] = await Promise.all([
-    db.from('services').select('id, price_per_day, min_days, active, sort_order, price_on_request').order('sort_order'),
+    db.from('services').select('id, price_per_day, min_days, active, sort_order, price_on_request, price_from').order('sort_order'),
     db.from('app_settings').select('*').eq('id', 1).maybeSingle(),
   ]);
 
