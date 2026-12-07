@@ -18,6 +18,7 @@ import {
   parseISO,
 } from 'date-fns';
 import { notifyClientBookingStatus } from '@/lib/telegram-notify';
+import { REJECT_REASON_BUTTONS, reasonFromCode } from '@/lib/booking-reasons';
 
 // ============================================
 // RATE LIMITING
@@ -870,11 +871,13 @@ async function transitionBookingStatus(
   supabase: ReturnType<typeof getSupabaseAdmin>,
   bookingId: string,
   allowedFrom: string[],
-  to: 'confirmed' | 'rejected' | 'cancelled'
+  to: 'confirmed' | 'rejected' | 'cancelled',
+  reason: string | null = null
 ): Promise<TransitionResult> {
   const { data: updated, error } = await supabase
     .from('bookings')
-    .update({ status: to })
+    // status_reason is shown to the client; cleared when confirming.
+    .update({ status: to, status_reason: to === 'confirmed' ? null : reason })
     .eq('id', bookingId)
     .in('status', allowedFrom)
     .select('id');
@@ -893,6 +896,28 @@ async function transitionBookingStatus(
     .maybeSingle();
   if (!current) return { ok: false, reason: 'not_found' };
   return { ok: false, reason: 'wrong_status', currentStatus: current.status as string };
+}
+
+/**
+ * When the client could not be notified in Telegram, return a line for the
+ * admin with the phone to call. '' when the message was delivered.
+ */
+async function notDeliveredNote(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  bookingId: string,
+  delivered: boolean | null
+): Promise<string> {
+  if (delivered !== false) return '';
+  const { data } = await supabase
+    .from('bookings')
+    .select('profiles:user_id (phone, telegram_username)')
+    .eq('id', bookingId)
+    .maybeSingle();
+  const p = (data?.profiles ?? null) as unknown as { phone: string | null; telegram_username: string | null } | null;
+  const contact = [p?.phone, p?.telegram_username ? `@${p.telegram_username.replace(/^@/, '')}` : null]
+    .filter(Boolean)
+    .join(', ');
+  return `\n\n⚠️ Клиент НЕ получил уведомление (Telegram не привязан). Свяжитесь сами${contact ? `: ${contact}` : ''}`;
 }
 
 async function replyTransitionFailure(
@@ -1292,9 +1317,10 @@ bot.on('callback_query:data', async (ctx) => {
         return;
       }
 
-      await notifyClientBookingStatus(supabase, bookingId, 'confirmed');
+      const delivered = await notifyClientBookingStatus(supabase, bookingId, 'confirmed');
+      const note = escapeHtml(await notDeliveredNote(supabase, bookingId, delivered));
 
-      await ctx.editMessageText('✅ <b>Бронирование подтверждено!</b>', {
+      await ctx.editMessageText('✅ <b>Бронирование подтверждено!</b>' + note, {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [[{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]],
@@ -1325,9 +1351,10 @@ bot.on('callback_query:data', async (ctx) => {
         return;
       }
 
-      await notifyClientBookingStatus(supabase, bookingId, 'cancelled');
+      const delivered = await notifyClientBookingStatus(supabase, bookingId, 'cancelled');
+      const note = escapeHtml(await notDeliveredNote(supabase, bookingId, delivered));
 
-      await ctx.editMessageText('🚫 <b>Бронирование отменено</b>', {
+      await ctx.editMessageText('🚫 <b>Бронирование отменено</b>' + note, {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [[{ text: '🔙 Назад к списку', callback_data: 'adm_back_list' }]],
@@ -1405,11 +1432,12 @@ bot.on('callback_query:data', async (ctx) => {
         return;
       }
 
-      await notifyClientBookingStatus(supabase, bookingId, 'confirmed');
+      const delivered = await notifyClientBookingStatus(supabase, bookingId, 'confirmed');
+      const note = await notDeliveredNote(supabase, bookingId, delivered);
 
       const originalText = ctx.callbackQuery.message?.text || 'Заказ';
       try {
-        await ctx.editMessageText(originalText + '\n\n✅ ЗАКАЗ ПОДТВЕРЖДЁН', {
+        await ctx.editMessageText(originalText + '\n\n✅ ЗАКАЗ ПОДТВЕРЖДЁН' + note, {
           reply_markup: undefined,
         });
       } catch {
@@ -1426,7 +1454,39 @@ bot.on('callback_query:data', async (ctx) => {
     // BOOKING NOTIFICATIONS: Reject
     // ========================================
     if (data.startsWith('reject_')) {
+      // Step 1: ask for a reason (shown to the client). Nothing changes yet.
       const bookingId = data.replace('reject_', '');
+      await ctx.answerCallbackQuery({ text: 'Выберите причину' });
+      const reasonRows = REJECT_REASON_BUTTONS.map((r) => [
+        { text: r.label, callback_data: `rjr_${bookingId}_${r.code}` },
+      ]);
+      reasonRows.push([{ text: '↩️ Не отклонять', callback_data: `rjback_${bookingId}` }]);
+      await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: reasonRows } });
+      return;
+    }
+
+    if (data.startsWith('rjback_')) {
+      const bookingId = data.replace('rjback_', '');
+      await ctx.answerCallbackQuery();
+      await ctx.editMessageReplyMarkup({
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: '✅ Подтвердить', callback_data: `confirm_${bookingId}` },
+              { text: '❌ Отклонить', callback_data: `reject_${bookingId}` },
+            ],
+            [{ text: '📞 Связаться', callback_data: `contact_${bookingId}` }],
+          ],
+        },
+      });
+      return;
+    }
+
+    if (data.startsWith('rjr_')) {
+      // Step 2: rjr_<uuid>_<code>
+      const rest = data.slice('rjr_'.length);
+      const bookingId = rest.slice(0, 36);
+      const reason = reasonFromCode(rest.slice(37));
       console.log(`[CALLBACK] Reject booking notification: ${bookingId}`);
 
       await ctx.answerCallbackQuery({ text: '⏳ Отклоняем...' });
@@ -1437,22 +1497,25 @@ bot.on('callback_query:data', async (ctx) => {
         supabase,
         bookingId,
         ['pending', 'confirmed'],
-        'rejected'
+        'rejected',
+        reason
       );
       if (!rejected.ok) {
         await replyTransitionFailure(ctx, rejected, 'отклонить');
         return;
       }
 
-      await notifyClientBookingStatus(supabase, bookingId, 'rejected');
+      const delivered = await notifyClientBookingStatus(supabase, bookingId, 'rejected', reason);
+      const note = await notDeliveredNote(supabase, bookingId, delivered);
 
       const originalText = ctx.callbackQuery.message?.text || 'Заказ';
+      const reasonLine = reason ? `\nПричина: ${reason}` : '';
       try {
-        await ctx.editMessageText(originalText + '\n\n❌ ЗАКАЗ ОТКЛОНЁН', {
+        await ctx.editMessageText(originalText + '\n\n❌ ЗАКАЗ ОТКЛОНЁН' + reasonLine + note, {
           reply_markup: undefined,
         });
       } catch {
-        await ctx.reply('❌ Заказ отклонён', {
+        await ctx.reply('❌ Заказ отклонён' + reasonLine + note, {
           message_thread_id: ctx.callbackQuery.message?.message_thread_id,
         });
       }

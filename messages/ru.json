@@ -193,7 +193,8 @@
       "rejected": "Отклонено",
       "cancelled": "Отменено",
       "completed": "Завершено"
-    }
+    },
+    "statusReason": "Причина"
   },
   "onboarding": {
     "phoneTitle": "Укажите контактный номер",

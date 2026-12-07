@@ -127,26 +127,33 @@ export async function notifyClientBookingCreated(db: Db, a: BookingCreatedArgs):
   await sendTelegramDM(chatId, text);
 }
 
-const STATUS_MESSAGES: Record<string, (ref: string) => string> = {
+const STATUS_MESSAGES: Record<string, (ref: string, reason: string | null) => string> = {
   confirmed: (ref) =>
-    `✅ <b>Бронирование подтверждено!</b>\n\nНомер: <b>#${ref}</b>\n\nЖдём вас! Если планы изменятся — отмените бронь в личном кабинете или напишите нам.`,
-  rejected: (ref) =>
-    `❌ <b>Заявка отклонена</b>\n\nНомер: <b>#${ref}</b>\n\nК сожалению, на выбранные даты нет мест. Напишите нам — поможем подобрать другие даты.`,
-  cancelled: (ref) =>
-    `🚫 <b>Бронирование отменено</b>\n\nНомер: <b>#${ref}</b>\n\nЕсли это ошибка — оформите новую бронь на сайте или напишите нам.`,
+    `✅ <b>Бронирование подтверждено!</b>\n\nНомер: <b>#${ref}</b>\n\nЖдём вас! Если планы изменятся, отмените бронь в личном кабинете или напишите нам.`,
+  rejected: (ref, reason) =>
+    `❌ <b>Заявка отклонена</b>\n\nНомер: <b>#${ref}</b>\n` +
+    (reason ? `Причина: ${escapeHtml(reason)}\n` : '') +
+    `\nНапишите нам, поможем подобрать другие даты или варианты.`,
+  cancelled: (ref, reason) =>
+    `🚫 <b>Бронирование отменено</b>\n\nНомер: <b>#${ref}</b>\n` +
+    (reason ? `Причина: ${escapeHtml(reason)}\n` : '') +
+    `\nЕсли это ошибка, оформите новую бронь на сайте или напишите нам.`,
 };
 
 /**
- * Notify the client about a booking status change. Fetches the booking and
- * resolves the client's Telegram id itself. No-op for statuses without a message.
+ * Notify the client about a booking status change.
+ * Returns true if a Telegram message was delivered, false if the client could
+ * not be reached (no linked Telegram / send failed), null for statuses without
+ * a message. Callers use `false` to tell the admin to contact the client.
  */
 export async function notifyClientBookingStatus(
   db: Db,
   bookingId: string,
-  status: string
-): Promise<void> {
+  status: string,
+  reason: string | null = null
+): Promise<boolean | null> {
   const buildMessage = STATUS_MESSAGES[status];
-  if (!buildMessage) return;
+  if (!buildMessage) return null;
 
   try {
     const { data: booking } = await db
@@ -154,13 +161,14 @@ export async function notifyClientBookingStatus(
       .select('id, user_id')
       .eq('id', bookingId)
       .single();
-    if (!booking?.user_id) return;
+    if (!booking?.user_id) return false;
 
     const chatId = await resolveClientTelegramId(db, booking.user_id as string);
-    if (!chatId) return;
+    if (!chatId) return false;
 
-    await sendTelegramDM(chatId, buildMessage(shortRef(bookingId)));
+    return await sendTelegramDM(chatId, buildMessage(shortRef(bookingId), reason));
   } catch (e) {
     console.error('[NOTIFY] notifyClientBookingStatus failed:', e);
+    return false;
   }
 }
