@@ -175,7 +175,7 @@ Tables protected:
 - [ ] Apply all migrations up to `022` (018 privileges, 019 hardening, 020 seasonal prices, 021 reject reason, 022 secrets)
 - [ ] Set `SECRETS_ENC_KEY` (and keep a copy outside Vercel)
 - [ ] Set GitHub secrets `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE`, run the backup workflow once, test a restore
-- [ ] Rotate the bot token (it was found in git history): BotFather `/revoke`, then paste the new token in `/admin`
+- [x] Rotate the bot token (it was found in git history): done 2026-12-08 via `/admin`. Still to do: put the new token into Vercel env `TELEGRAM_BOT_TOKEN` (the old revoked one is only a fallback)
 - [ ] Run RLS migration `004_rls_service_role.sql` in Supabase
 - [ ] Verify RLS is enabled in Supabase Dashboard
 - [ ] Run `npm audit` periodically
