@@ -133,10 +133,17 @@ export async function PATCH(
     .select('id');
   if (error) {
     const msg = (error.message || '').toLowerCase();
-    const noSpots = msg.includes('not available') || msg.includes('заняты');
+    const closed = msg.includes('закрыт');
+    const noSpots = closed || msg.includes('not available') || msg.includes('заняты');
     console.error('[ADMIN BOOKING] update error:', error);
     return NextResponse.json(
-      { error: noSpots ? 'На эти даты нет свободных мест' : 'Не удалось сохранить' },
+      {
+        error: closed
+          ? 'На эти даты приём закрыт. Сначала откройте даты в календаре.'
+          : noSpots
+            ? 'На эти даты нет свободных мест'
+            : 'Не удалось сохранить',
+      },
       { status: noSpots ? 409 : 500 }
     );
   }

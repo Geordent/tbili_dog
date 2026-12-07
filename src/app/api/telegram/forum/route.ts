@@ -1690,11 +1690,14 @@ bot.on('callback_query:data', async (ctx) => {
       if (bErr || !booking) {
         console.error('[CALLBACK] lead->booking error:', bErr);
         const msg = (bErr?.message || '').toLowerCase();
+        const closed = msg.includes('закрыт');
         const noSpots = msg.includes('not available') || msg.includes('заняты');
         await ctx.reply(
-          noSpots
-            ? '❌ На эти даты нет свободных мест — бронь не оформлена. Заявка осталась открытой.'
-            : '❌ Не удалось создать бронь',
+          closed
+            ? '❌ На эти даты приём закрыт — бронь не оформлена. Откройте даты в /admin/bookings. Заявка осталась открытой.'
+            : noSpots
+              ? '❌ На эти даты нет свободных мест — бронь не оформлена. Заявка осталась открытой.'
+              : '❌ Не удалось создать бронь',
           { message_thread_id: leadThreadId }
         );
         return;

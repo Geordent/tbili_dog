@@ -266,10 +266,17 @@ export async function POST(request: NextRequest) {
 
     if (bErr || !booking) {
       const m = (bErr?.message || '').toLowerCase();
-      const noSpots = m.includes('not available') || m.includes('заняты');
+      const closed = m.includes('закрыт');
+      const noSpots = closed || m.includes('not available') || m.includes('заняты');
       console.error('[BOOKING] insert error:', bErr);
       return NextResponse.json(
-        { error: noSpots ? 'На выбранные даты нет свободных мест' : 'Не удалось создать бронь' },
+        {
+          error: closed
+            ? 'На выбранные даты приём закрыт'
+            : noSpots
+              ? 'На выбранные даты нет свободных мест'
+              : 'Не удалось создать бронь',
+        },
         { status: noSpots ? 409 : 500 }
       );
     }
