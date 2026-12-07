@@ -10,6 +10,7 @@ import type { Message } from 'grammy/types';
 import ExcelJS from 'exceljs';
 import { LRUCache } from 'lru-cache';
 import { alertAdmin } from '@/lib/alert';
+import { getBotToken } from '@/lib/bot-token';
 import {
   format,
   startOfMonth,
@@ -53,7 +54,9 @@ function isRateLimited(userId: string): boolean {
 // CONFIGURATION
 // ============================================
 
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
+// Startup check only: the live token comes from getBotToken() (DB, replaceable
+// from /admin, with this env value as fallback).
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const ADMIN_GROUP_ID_RAW = process.env.TELEGRAM_ADMIN_GROUP_ID || '';
 // Parse and normalize the group ID (handle potential spaces, ensure it's a number)
 const ADMIN_GROUP_ID = parseInt(ADMIN_GROUP_ID_RAW.trim(), 10);
@@ -66,11 +69,10 @@ const ADMIN_CONTROL_THREAD_ID = parseInt(process.env.TELEGRAM_ADMIN_CONTROL_THRE
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || '';
 
 // Extract bot's own ID from token (format: "123456789:ABC...")
-const BOT_ID = BOT_TOKEN ? parseInt(BOT_TOKEN.split(':')[0], 10) : 0;
 
 // Validate required env vars (only log on server start, not on every request)
 if (!BOT_TOKEN) {
-  console.error('[FORUM BOT] TELEGRAM_BOT_TOKEN is not set');
+  console.warn('[FORUM BOT] TELEGRAM_BOT_TOKEN env is not set (ok if the token is stored via /admin)');
 }
 if (!ADMIN_GROUP_ID_RAW || isNaN(ADMIN_GROUP_ID)) {
   console.error('[FORUM BOT] TELEGRAM_ADMIN_GROUP_ID is not set or invalid');
@@ -568,7 +570,16 @@ async function forwardToUser(
 
 // Default grammY timeout is 500 s; a stuck Telegram call would outlive the
 // serverless function. Fail fast instead.
-const bot = new Bot(BOT_TOKEN, { client: { timeoutSeconds: 10 } });
+// ============================================
+// The bot is built per token so a token replaced from /admin is picked up
+// without a redeploy (see handlerFor below). Everything up to bot.catch is
+// the original handler setup, unchanged, inside this factory.
+// ============================================
+function buildBot(token: string): Bot {
+// Bot's own id (from the token) to ignore its own messages in the group.
+const BOT_ID = parseInt(token.split(':')[0], 10) || 0;
+
+const bot = new Bot(token, { client: { timeoutSeconds: 10 } });
 
 // Chats whose inline buttons may drive admin actions: the forum group and the
 // fallback admin chat (bookings without a client topic are posted there).
@@ -2002,6 +2013,9 @@ bot.catch(async (err) => {
   await alertAdmin('bot/handler', e, { updateId: ctx.update.update_id });
 });
 
+return bot;
+}
+
 // ============================================
 // WEBHOOK HANDLER
 // ============================================
@@ -2009,9 +2023,18 @@ bot.catch(async (err) => {
 // grammY verifies the X-Telegram-Bot-Api-Secret-Token header against this
 // secret itself (reads the header, not the body). Passing undefined disables
 // the check (for setups without a secret).
-const handleUpdate = webhookCallback(bot, 'std/http', {
-  secretToken: WEBHOOK_SECRET || undefined,
-});
+let current: { token: string; handle: (req: Request) => Promise<Response> } | null = null;
+
+function handlerFor(token: string) {
+  if (!current || current.token !== token) {
+    // grammY verifies X-Telegram-Bot-Api-Secret-Token against this secret.
+    current = {
+      token,
+      handle: webhookCallback(buildBot(token), 'std/http', { secretToken: WEBHOOK_SECRET }),
+    };
+  }
+  return current.handle;
+}
 
 export async function POST(request: NextRequest) {
   // Fail closed: without a configured secret we cannot verify that an incoming
@@ -2022,8 +2045,13 @@ export async function POST(request: NextRequest) {
     console.error('[WEBHOOK] TELEGRAM_WEBHOOK_SECRET is not set — rejecting update (cannot verify authenticity)');
     return NextResponse.json({ error: 'Webhook not configured' }, { status: 503 });
   }
+  const token = await getBotToken();
+  if (!token) {
+    console.error('[WEBHOOK] no bot token (env or /admin) — rejecting update');
+    return NextResponse.json({ error: 'Bot not configured' }, { status: 503 });
+  }
   try {
-    return await handleUpdate(request);
+    return await handlerFor(token)(request);
   } catch (error) {
     console.error('[WEBHOOK] Error:', error);
     // Always return 200 to prevent Telegram from retrying

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users, CalendarDays, Star } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import PricePeriodsAdmin from '@/components/PricePeriodsAdmin';
+import BotTokenAdmin from '@/components/BotTokenAdmin';
 import type { AdminPricePeriod } from '@/lib/price-periods-admin';
 
 type ServiceId = 'hotel' | 'daycare' | 'grooming';
@@ -442,6 +443,9 @@ export default function AdminSettings({
             {(settings.announcement ?? '').length}/{ANNOUNCEMENT_MAX}
           </div>
         </section>
+
+        {/* Telegram bot token — immediate action, not part of the Save button */}
+        <BotTokenAdmin />
 
         {/* Admins */}
         <section className="bg-white rounded-3xl shadow-lg p-6 mb-6">

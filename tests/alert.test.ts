@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { alertAdmin, _resetAlertThrottle } from '@/lib/alert';
+import { invalidateBotToken } from '@/lib/bot-token';
 
 describe('alertAdmin', () => {
   const fetchMock = vi.fn();
   beforeEach(() => {
     _resetAlertThrottle();
+    invalidateBotToken();
     fetchMock.mockReset().mockResolvedValue(new Response('{"ok":true}'));
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -44,6 +46,7 @@ describe('alertAdmin', () => {
 
   it('is a no-op without Telegram config', async () => {
     delete process.env.TELEGRAM_BOT_TOKEN;
+    invalidateBotToken();
     await alertAdmin('z', 'nope');
     expect(fetchMock).not.toHaveBeenCalled();
   });

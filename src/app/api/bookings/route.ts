@@ -15,6 +15,7 @@ import { toFullPhone } from '@/lib/phone';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 import { alertAdmin } from '@/lib/alert';
+import { callTelegram } from '@/lib/bot-token';
 
 // ============================================
 // RATE LIMITING (public endpoint - keyed by client IP)
@@ -64,7 +65,6 @@ function getAdminClient() {
 }
 
 // Telegram config
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
 const TELEGRAM_ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID!;
 // Forum group for personalized topics (if configured)
 const TELEGRAM_ADMIN_GROUP_ID = process.env.TELEGRAM_ADMIN_GROUP_ID;
@@ -238,11 +238,6 @@ async function sendTelegramNotification(
   const { text, replyMarkup, threadId } = options;
 
   try {
-    if (!TELEGRAM_BOT_TOKEN) {
-      console.error('Telegram bot token missing');
-      return { ok: false, error: 'Telegram not configured' };
-    }
-
     // Determine target chat:
     // - If threadId provided and forum group configured → send to forum topic
     // - Otherwise → send to admin chat (fallback)
@@ -272,17 +267,7 @@ async function sendTelegramNotification(
       useForumGroup,
     });
 
-    const response = await fetch(
-      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(8000),
-      }
-    );
-
-    const result = await response.json();
+    const result = await callTelegram<{ message_id: number }>('sendMessage', payload);
 
     if (!result.ok) {
       console.error('Telegram API error:', result);
@@ -294,7 +279,7 @@ async function sendTelegramNotification(
       return { ok: false, error: result.description };
     }
 
-    return { ok: true, messageId: result.result.message_id };
+    return { ok: true, messageId: result.result?.message_id };
   } catch (error) {
     console.error('Telegram send error:', error);
     return { ok: false, error: String(error) };
