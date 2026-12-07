@@ -20,6 +20,13 @@ TELEGRAM_WEBHOOK_SECRET=your-secret   # SECRET - for webhook verification
 
 # Vercel Cron
 CRON_SECRET=your-cron-secret          # SECRET - guards /api/cron/expire-pending
+
+# Encryption of the bot token stored in the DB (mig. 022)
+SECRETS_ENC_KEY=64-hex-chars          # SECRET - keep a copy outside Vercel
+
+# Optional: where failure alerts go (default: the "Управление" topic)
+TELEGRAM_ALERT_CHAT_ID=
+TELEGRAM_ALERT_THREAD_ID=
 ```
 
 ### Webhook Secret Setup
@@ -96,12 +103,55 @@ CRON_SECRET=your-cron-secret          # SECRET - guards /api/cron/expire-pending
 | L1/L2/L6/L7/L8 | Утечка connect-токена, open-redirect, потеря `0`, разбор возраста, HSTS/Permissions-Policy | ✅ Закрыто |
 
 **Отложено (низкий риск / продуктовое решение):** CSP с nonce, rate-limit IP из доверенного
-заголовка (L3), nullable phone для админ-профилей (L10), middleware `getUser` (L9), скидка
+заголовка (L3), ~~nullable phone для админ-профилей (L10)~~ (закрыто миграцией 019), middleware `getUser` (L9), скидка
 за 2-го питомца (L4), `name_ru` cleanup. См. [improvement-plan.md](improvement-plan.md).
 
 **Поведение бронирования (после аудита):** нельзя создать/перенести бронь на прошедшую дату;
 прошлые заказы (после даты выезда) — «только просмотр», редактируется лишь заметка;
 неподтверждённые брони на прошедший день авто-отменяются (миграция 017).
+
+## Обновление 2026-12 (миграции 018–022 и пакет API)
+
+**Права в БД (018, 019).** Закрыты пути повышения привилегий: бизнес-RPC (`update_business_settings`,
+`expire_stale_pending_bookings`, `check_booking_availability`, `get_unavailable_dates`) доступны
+только роли `service_role`; у `anon` и `authenticated` отозваны INSERT/UPDATE/DELETE на `profiles`
+и `bookings` (раньше залогиненный клиент мог сам поставить себе `role = 'admin'` или создать бронь
+со статусом `confirmed`). У всех `SECURITY DEFINER` функций закреплён `search_path`. Записывает
+в БД только сервер (service_role), читать клиенты по-прежнему могут свои данные через RLS.
+
+**Вместимость (019).** Триггер `validate_booking` проверяет вместимость только когда строка начинает
+занимать место или меняет даты, питомца или владельца. Снижение `max_capacity` больше не блокирует
+отмену, отклонение и заметки на переполненных днях и не валит cron авто-отмены. Диапазоны дат
+ограничены и внутри БД (максимум 400 дней).
+
+**Телефон (019).** `profiles.phone` может быть NULL (профили OAuth и админов), пустые строки
+превращены в NULL. Это чинит ошибку `duplicate key (phone)=()` при входе через Google.
+
+**Токен бота (022, `lib/bot-token.ts`).** Токен хранится в таблице `app_secrets` в зашифрованном виде
+(AES-256-GCM, ключ `SECRETS_ENC_KEY`). Таблица закрыта для `anon` и `authenticated`. Замена из `/admin`:
+проверка формата, `getMe` (id бота должен совпасть с текущим, защита от подмены на чужого бота),
+`setWebhook` с тем же секретом, `getWebhookInfo`, затем сохранение. Токен нигде не логируется
+и не возвращается в ответах API. Если ключ потерян, сайт откатывается на env `TELEGRAM_BOT_TOKEN`.
+
+**Бот.** Кнопки callback принимаются только из админ-чатов; не перехватывается чужой топик;
+у запросов в Telegram есть таймауты. Первое сообщение любого пользователя открывает ему личный топик.
+
+**Алерты (`lib/alert.ts`).** Сбои, которые раньше были тихими (бронь сохранена, но админ не
+уведомлён; cron; деградация календаря; ошибки входа и бота), приходят в админ-чат Telegram.
+
+**Бэкап.** Ночной зашифрованный дамп БД в GitHub Actions (см. [deploy-production.md](deploy-production.md)).
+
+**Бронь и цены.** Сумма всегда считается на сервере общим модулем `lib/pricing-calc.ts` (база, сезонные
+периоды, скидка за неделю); сохранённые брони не пересчитываются. Конфликт занятого телефона даёт 409.
+
+**Известные открытые риски (на 2026-12-08):**
+1. `/api/leads` (гостевая и договорная заявка) создаёт запись `bookings` со статусом `pending` и
+   **держит место в календаре** до 48 часов. Несколько анонимных запросов могут закрыть даты. Лимит по IP
+   живёт в памяти serverless-инстанса и почти не работает. План: писать в таблицу `leads`, места не держать;
+   защита форм через Vercel BotID, лимиты в БД.
+2. `/api/bookings` не читает сессию и ищет профиль по телефону из формы: бронь может уйти в чужой
+   кабинет. Нужен профиль из сессии и запрет цеплять гостевую бронь к профилю с `auth_user_id`.
+3. Регистрация по email без своего SMTP не доставляет письма обычным людям; страницы сброса пароля нет.
 
 ## Supabase RLS Policies
 
@@ -122,7 +172,10 @@ Tables protected:
 - [ ] Generate and set `TELEGRAM_WEBHOOK_SECRET`
 - [ ] Update webhook with `setWebhook` including `secret_token`
 - [ ] Generate and set `CRON_SECRET` (Vercel) — guards `/api/cron/expire-pending`
-- [ ] Apply all migrations incl. `016` (settings RPC) and `017` (pending expiry)
+- [ ] Apply all migrations up to `022` (018 privileges, 019 hardening, 020 seasonal prices, 021 reject reason, 022 secrets)
+- [ ] Set `SECRETS_ENC_KEY` (and keep a copy outside Vercel)
+- [ ] Set GitHub secrets `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE`, run the backup workflow once, test a restore
+- [x] Rotate the bot token (it was found in git history): done 2026-12-08 via `/admin`. Still to do: put the new token into Vercel env `TELEGRAM_BOT_TOKEN` (the old revoked one is only a fallback)
 - [ ] Run RLS migration `004_rls_service_role.sql` in Supabase
 - [ ] Verify RLS is enabled in Supabase Dashboard
 - [ ] Run `npm audit` periodically
