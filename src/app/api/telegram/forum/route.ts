@@ -322,7 +322,8 @@ function normalizePhone(phone: string): string {
  *
  * Two modes:
  * 1. User HAS a thread -> copyMessage to their personal thread
- * 2. User has NO thread -> forwardMessage to General topic (so admins see who it's from)
+ * 2. User has NO thread -> open a personal topic keyed by Telegram user id and
+ *    copy the message there (fallback: forward to General if the topic can't be created)
  */
 async function forwardToForum(
   bot: Bot,
@@ -377,24 +378,35 @@ async function forwardToForum(
   }
 
   // ========================================
-  // SCENARIO B: User has NO thread -> forwardMessage to General topic
-  // This preserves the "Forwarded from" header so admins know who sent it
+  // SCENARIO B: first message from this Telegram user -> open a personal topic
   // ========================================
-  console.log(`[FORUM BOT] User ${userId} has NO thread, forwarding to General topic`);
-
+  // The update already carries the sender's Telegram id, which is all we need
+  // to reply later: no phone, no website account, no linking required.
+  // Previously such messages were only forwarded to General, and an admin
+  // reply reached the user only as a Reply to that forward AND only if the user
+  // allowed linking forwards to their account (many hide it -> "Ответ невозможен").
   try {
-    await bot.api.forwardMessage(
-      ADMIN_GROUP_ID,
-      message.chat.id,
-      message.message_id
-      // No message_thread_id -> goes to General topic
+    const { threadId } = await getOrCreateThread(
+      bot,
+      supabase,
+      userId,
+      firstName,
+      lastName,
+      username
     );
-
-    console.log(`[FORUM BOT] Message from ${userId} forwarded to General topic`);
+    console.log(`[FORUM BOT] Opened topic ${threadId} for new user ${userId}`);
+    await bot.api.copyMessage(ADMIN_GROUP_ID, message.chat.id, message.message_id, {
+      message_thread_id: threadId,
+    });
+    return;
   } catch (error) {
-    console.error(`[FORUM BOT] Error forwarding message to General:`, error);
-    throw error;
+    // Topic creation can fail if the bot lost the "Manage topics" right.
+    // Fall back to the old behaviour so the message is not lost.
+    console.error(`[FORUM BOT] Could not open a topic for ${userId}, forwarding to General:`, error);
+    await alertAdmin('bot/create-topic', error, { telegramUserId: userId });
   }
+
+  await bot.api.forwardMessage(ADMIN_GROUP_ID, message.chat.id, message.message_id);
 }
 
 /**
