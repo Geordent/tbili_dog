@@ -52,6 +52,8 @@ export async function sendTelegramDM(chatId: number, text: string): Promise<bool
         parse_mode: 'HTML',
         disable_web_page_preview: true,
       }),
+      // A hung Telegram call must not hold the API route open.
+      signal: AbortSignal.timeout(8000),
     });
     const json = await res.json();
     return Boolean(json.ok);

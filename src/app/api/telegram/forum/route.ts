@@ -552,7 +552,17 @@ async function forwardToUser(
 // BOT INITIALIZATION
 // ============================================
 
-const bot = new Bot(BOT_TOKEN);
+// Default grammY timeout is 500 s; a stuck Telegram call would outlive the
+// serverless function. Fail fast instead.
+const bot = new Bot(BOT_TOKEN, { client: { timeoutSeconds: 10 } });
+
+// Chats whose inline buttons may drive admin actions: the forum group and the
+// fallback admin chat (bookings without a client topic are posted there).
+const ADMIN_CHAT_IDS = new Set(
+  [ADMIN_GROUP_ID, parseInt((process.env.TELEGRAM_ADMIN_CHAT_ID || '').trim(), 10)].filter(
+    (n) => Number.isFinite(n) && n !== 0
+  )
+);
 
 // ============================================
 // RATE LIMIT MIDDLEWARE (must run before any handler)
@@ -564,6 +574,24 @@ bot.use(async (ctx, next) => {
   if (userId && ctx.chat?.type === 'private' && isRateLimited(String(userId))) {
     console.warn(`[FORUM BOT] Rate limit hit for user ${userId}, dropping update`);
     return; // silently drop - do not call next()
+  }
+  await next();
+});
+
+// ============================================
+// CALLBACK GUARD: every inline button in this bot is an admin action
+// (confirm/reject/cancel bookings, stats, Excel export with client PII).
+// Telegram lets a modified client send arbitrary callback_data for any bot
+// message it can see, so accept callbacks only from the admin chats.
+// ============================================
+bot.on('callback_query', async (ctx, next) => {
+  const chatId = ctx.callbackQuery.message?.chat.id;
+  if (chatId === undefined || !ADMIN_CHAT_IDS.has(chatId)) {
+    console.warn(
+      `[CALLBACK] Rejected callback from chat ${chatId ?? 'unknown'} (user ${ctx.from?.id})`
+    );
+    await ctx.answerCallbackQuery({ text: '⛔ Недоступно' }).catch(() => {});
+    return;
   }
   await next();
 });

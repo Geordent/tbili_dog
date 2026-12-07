@@ -110,6 +110,7 @@ async function notifyAdmin(
           parse_mode: 'MarkdownV2',
           reply_markup: replyMarkup,
         }),
+        signal: AbortSignal.timeout(8000),
       }
     );
     const result = await res.json();

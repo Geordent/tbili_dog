@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { createSupabaseServer } from '@/lib/supabase/server';
+import { todayInTbilisi } from '@/lib/dates';
 
 function getAdminClient() {
   return createClient(
@@ -27,6 +28,7 @@ async function notifyAdminCancellation(bookingRef: string, clientName: string) {
         chat_id: chatId,
         text: `🚫 Клиент отменил бронь #${bookingRef}\n👤 ${clientName}`,
       }),
+      signal: AbortSignal.timeout(8000),
     });
   } catch (e) {
     console.error('[CANCEL] admin notify failed:', e);
@@ -79,7 +81,9 @@ export async function POST(
       );
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    // Business day in Tbilisi (UTC+4): between 00:00 and 04:00 local time the
+    // UTC date is still "yesterday" and a same-day cancel slipped through.
+    const today = todayInTbilisi();
     if (booking.start_date <= today) {
       return NextResponse.json(
         { error: 'Бронь уже началась — отмена возможна только через поддержку' },
