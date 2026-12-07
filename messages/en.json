@@ -92,6 +92,17 @@
       "description": "Haircut, bathing, nail care"
     }
   },
+  "priceList": {
+    "title": "Services and prices",
+    "subtitle": "Simple prices, no hidden fees",
+    "perDay": "{price} ₾ / day",
+    "fromPerDay": "from {price} ₾ / day",
+    "onRequest": "By agreement",
+    "minDays": "Minimum {days, plural, one {# day} other {# days}}",
+    "weekDiscount": "{percent}% discount for stays of 7 days or more",
+    "seasonNote": "Seasonal prices apply on some dates. You will see the exact total when you book.",
+    "cta": "Book now"
+  },
   "payment": {
     "cash": "Cash on check-in",
     "online": "Bank transfer"
