@@ -9,6 +9,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { alertAdmin } from '@/lib/alert';
 
 function getAdminClient() {
   return createClient(
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest) {
 
   const { data, error } = await getAdminClient().rpc('expire_stale_pending_bookings');
   if (error) {
-    console.error('[CRON] expire_stale_pending failed:', error);
+    await alertAdmin('cron/expire-pending', error);
     return NextResponse.json(
       { error: 'Failed to expire pending bookings' },
       { status: 500 }

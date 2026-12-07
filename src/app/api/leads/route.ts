@@ -13,6 +13,7 @@ import { phoneRegex } from '@/lib/validations';
 import { getServices, getAppSettings } from '@/lib/settings';
 import { PRICING, type ServiceType } from '@/config/pricing';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
+import { alertAdmin } from '@/lib/alert';
 
 // ---- Telegram config (same env as bookings) ----
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
@@ -316,6 +317,12 @@ ${priceLine}
 ${data.notes ? `\n💬 *Комментарий:* ${esc(data.notes)}` : ''}`;
 
     const tg = await notifyAdmin(message, getInlineKeyboard(booking.id));
+    if (!tg.ok) {
+      await alertAdmin('lead/notify-admin', 'Telegram notification failed', {
+        bookingRef: ref,
+        dates: `${data.startDate}..${data.endDate}`,
+      });
+    }
     if (tg.ok && tg.messageId) {
       await db.from('bookings').update({ telegram_message_id: tg.messageId }).eq('id', booking.id);
     }
@@ -327,7 +334,7 @@ ${data.notes ? `\n💬 *Комментарий:* ${esc(data.notes)}` : ''}`;
       estimatedPrice,
     });
   } catch (error) {
-    console.error('[LEAD] API error:', error);
+    await alertAdmin('lead/create', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

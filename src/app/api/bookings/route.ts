@@ -13,6 +13,7 @@ import { getPricingConfig, getServices, getAppSettings } from '@/lib/settings';
 import { toFullPhone } from '@/lib/phone';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
+import { alertAdmin } from '@/lib/alert';
 
 // ============================================
 // RATE LIMITING (public endpoint - keyed by client IP)
@@ -607,6 +608,16 @@ export async function POST(request: NextRequest) {
       threadId: userThreadId,
     });
 
+    // The booking is saved but nobody was told about it — the worst silent
+    // failure for this business. Raise it (the alert may still reach the chat
+    // if only the forum-topic path failed).
+    if (!telegramResult.ok) {
+      await alertAdmin('booking/notify-admin', telegramResult.error ?? 'unknown', {
+        bookingRef: booking.id.slice(0, 8).toUpperCase(),
+        dates: `${data.startDate}..${data.endDate}`,
+      });
+    }
+
     // Save Telegram message ID
     if (telegramResult.ok && telegramResult.messageId) {
       await supabaseAdmin
@@ -634,7 +645,7 @@ export async function POST(request: NextRequest) {
       telegramSent: telegramResult.ok,
     });
   } catch (error) {
-    console.error('Booking API error:', error);
+    await alertAdmin('booking/create', error);
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

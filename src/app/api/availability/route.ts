@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getAdminContext } from '@/lib/admin';
 import { validateAvailabilityWindow } from '@/lib/booking-dates';
+import { alertAdmin } from '@/lib/alert';
 
 function getAdminClient() {
   return createClient(
@@ -91,9 +92,10 @@ export async function GET(request: NextRequest) {
       // the booking INSERT trigger (migration 005) is the authoritative capacity
       // guard; at worst a full day briefly shows as available until the DB
       // recovers. Log loudly so the fault is visible rather than silently masked.
-      console.error(
-        '[AVAILABILITY] get_unavailable_dates failed — returning all dates as available (degraded):',
-        error
+      await alertAdmin(
+        'availability/degraded',
+        error,
+        { note: 'календарь показывает все даты свободными, вместимость держит триггер БД' }
       );
       return NextResponse.json({ unavailableDates: [] });
     }
