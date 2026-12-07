@@ -29,9 +29,15 @@
 ```bash
 npm install
 npm run dev        # http://localhost:3000
+npx tsc --noEmit   # типы
 npm run lint
-npm test           # vitest
+npm test           # vitest; тесты БД на PGlite (Docker не нужен), применяют все миграции
+npm run build      # нужны фиктивные env как в .github/workflows/ci.yml
 ```
+
+Перед каждым push: `npx tsc --noEmit && npm run lint && npm test && npm run build`.
+Схема БД меняется только новой миграцией `supabase/migrations/0NN_*.sql` вместе с тестом в `tests/db`.
+Правила для работы с репозиторием (в том числе для Claude Code): [CLAUDE.md](CLAUDE.md).
 
 Переменные окружения и применение миграций — см. [docs/deploy-production.md](docs/deploy-production.md)
 и [docs/security.md](docs/security.md). Секреты (`.env*`) в репозиторий **не коммитятся**.
