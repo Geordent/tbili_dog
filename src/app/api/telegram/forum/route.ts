@@ -20,6 +20,7 @@ import {
 } from 'date-fns';
 import { notifyClientBookingStatus } from '@/lib/telegram-notify';
 import { REJECT_REASON_BUTTONS, reasonFromCode } from '@/lib/booking-reasons';
+import { firstMessageReply } from '@/lib/bot-texts';
 
 // ============================================
 // RATE LIMITING
@@ -401,6 +402,13 @@ async function forwardToForum(
     await bot.api.copyMessage(ADMIN_GROUP_ID, message.chat.id, message.message_id, {
       message_thread_id: threadId,
     });
+    // One-time acknowledgement so the person is not left in silence. Never
+    // allowed to break the forwarding itself.
+    try {
+      await bot.api.sendMessage(message.chat.id, firstMessageReply(message.from?.language_code));
+    } catch (ackError) {
+      console.error(`[FORUM BOT] Could not send the first-message acknowledgement to ${userId}:`, ackError);
+    }
     return;
   } catch (error) {
     // Topic creation can fail if the bot lost the "Manage topics" right.
