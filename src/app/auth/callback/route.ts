@@ -112,7 +112,9 @@ export async function GET(request: NextRequest) {
             .insert({
               auth_user_id: user.id,
               full_name: fullName,
-              phone: metadata.phone || '',
+              // NULL, not '': profiles.phone is UNIQUE, so '' collided for every
+              // OAuth user after the first (migration 019 made the column nullable).
+              phone: metadata.phone || null,
             });
 
           if (insertError) {

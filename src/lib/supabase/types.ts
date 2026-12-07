@@ -30,7 +30,8 @@ export interface Database {
           id: string;
           auth_user_id: string | null;
           full_name: string;
-          phone: string;
+          /** NULL for OAuth sign-ups until the user adds a number (migration 019). */
+          phone: string | null;
           language_pref: LanguageCode;
           telegram_username: string | null;
           telegram_user_id: number | null;
@@ -41,7 +42,7 @@ export interface Database {
           id?: string;
           auth_user_id?: string | null;
           full_name: string;
-          phone: string;
+          phone?: string | null;
           language_pref?: LanguageCode;
           telegram_username?: string | null;
           telegram_user_id?: number | null;
@@ -52,7 +53,7 @@ export interface Database {
           id?: string;
           auth_user_id?: string | null;
           full_name?: string;
-          phone?: string;
+          phone?: string | null;
           language_pref?: LanguageCode;
           telegram_username?: string | null;
           telegram_user_id?: number | null;
