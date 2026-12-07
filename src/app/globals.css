@@ -164,153 +164,117 @@ html[lang="ka"] .text-6xl {
 }
 
 /* ============================================
-   REACT DAY PICKER CUSTOMIZATION
-   ============================================ */
-.rdp {
-  margin: 0 !important;
-  --rdp-cell-size: 45px !important;
+   REACT DAY PICKER CUSTOMIZATION (react-day-picker v9)
+   ============================================
+   v9 class names: .rdp-root, .rdp-day (td), .rdp-day_button (button) and state
+   classes on the td: .rdp-selected, .rdp-range_start/middle/end, .rdp-today,
+   .rdp-outside, .rdp-disabled. Colors and sizes come from the --rdp-* variables
+   defined on .rdp-root. Do NOT pass classNames.root to <DayPicker>: it replaces
+   .rdp-root and with it every variable below (disabled days then look active). */
+.calendar-wrapper .rdp-root {
   --rdp-accent-color: var(--color-primary);
-  --rdp-background-color: var(--color-primary-light);
+  --rdp-accent-background-color: var(--color-primary-light);
+  --rdp-day-width: 44px;
+  --rdp-day-height: 44px;
+  --rdp-day_button-width: 40px;
+  --rdp-day_button-height: 40px;
+  --rdp-day_button-border-radius: 12px;
+  --rdp-disabled-opacity: 0.4;
+  --rdp-outside-opacity: 0.5;
+  --rdp-today-color: var(--color-primary);
+  --rdp-range_middle-background-color: var(--color-primary-light);
+  --rdp-range_middle-color: var(--color-primary-hover);
+  margin: 0;
+  width: 100%;
+  max-width: 320px;
 }
 
-.rdp-month_caption {
+.calendar-wrapper .rdp-month_caption {
   font-weight: 800;
   color: var(--text-main);
-  margin-bottom: 1rem;
+  margin-bottom: 0.5rem;
 }
 
-.rdp-nav_button {
+.calendar-wrapper .rdp-button_previous,
+.calendar-wrapper .rdp-button_next {
   color: var(--text-muted);
   border-radius: 8px;
   transition: all var(--transition-fast);
 }
 
-.rdp-nav_button:hover {
-  background-color: var(--color-primary-light) !important;
-  color: var(--color-primary) !important;
+.calendar-wrapper .rdp-button_previous:hover,
+.calendar-wrapper .rdp-button_next:hover {
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
 }
 
-.rdp-day {
-  border-radius: 12px;
+.calendar-wrapper .rdp-day_button {
   font-weight: 500;
   transition: all var(--transition-fast);
 }
 
-.rdp-day:hover:not(.rdp-day_disabled):not(.rdp-day_selected) {
-  background-color: var(--color-primary-light) !important;
+/* Free days react to hover */
+.calendar-wrapper .rdp-day_button:hover:not(:disabled) {
+  background-color: var(--color-primary-light);
   color: var(--color-primary);
-  font-weight: bold;
-  transform: scale(1.05);
+  font-weight: 700;
 }
 
-.rdp-day_selected {
-  background-color: var(--color-primary) !important;
-  color: white !important;
+/* Selected days (single and range ends) */
+.calendar-wrapper .rdp-selected {
+  font-size: inherit;
+}
+
+.calendar-wrapper .rdp-range_start .rdp-day_button,
+.calendar-wrapper .rdp-range_end .rdp-day_button {
+  background-color: var(--color-primary);
+  color: #fff;
   box-shadow: 0 4px 10px rgba(249, 115, 22, 0.4);
 }
 
-.rdp-day_selected:hover {
-  background-color: var(--color-primary-hover) !important;
+.calendar-wrapper .rdp-range_start .rdp-day_button:hover:not(:disabled),
+.calendar-wrapper .rdp-range_end .rdp-day_button:hover:not(:disabled) {
+  background-color: var(--color-primary-hover);
+  color: #fff;
 }
 
-.rdp-day_range_middle {
-  background-color: var(--color-primary-light) !important;
-  color: var(--color-primary-hover) !important;
-  border-radius: 0 !important;
-}
-
-.rdp-day_range_start {
-  border-top-left-radius: 50% !important;
-  border-bottom-left-radius: 50% !important;
-  border-top-right-radius: 0 !important;
-  border-bottom-right-radius: 0 !important;
-}
-
-.rdp-day_range_end {
-  border-top-right-radius: 50% !important;
-  border-bottom-right-radius: 50% !important;
-  border-top-left-radius: 0 !important;
-  border-bottom-left-radius: 0 !important;
-}
-
-.rdp-day_today:not(.rdp-day_selected) {
+.calendar-wrapper .rdp-today:not(.rdp-selected):not(.rdp-outside) .rdp-day_button {
   border: 2px solid var(--color-primary-light);
-  font-weight: bold;
-  color: var(--color-primary);
+  font-weight: 700;
 }
 
-/* Disabled dates (fully booked) */
-.rdp-day_disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+/* Past and fully booked days: dimmed, struck through, not clickable */
+.calendar-wrapper .rdp-disabled:not(.rdp-selected) .rdp-day_button {
   text-decoration: line-through;
+  cursor: not-allowed;
 }
 
-/* Weekend days styling (Saturday & Sunday) */
-.rdp-day--weekend:not([class*="selected"]):not([class*="disabled"]) {
-  color: var(--color-primary) !important;
+/* Weekend days (Saturday and Sunday) */
+.calendar-wrapper .rdp-day--weekend:not(.rdp-selected):not(.rdp-disabled) .rdp-day_button {
+  color: var(--color-primary);
   font-weight: 600;
 }
 
-/* Outside weekend days (from prev/next month) - lighter orange */
-.rdp-day--weekend[class*="outside"]:not([class*="selected"]):not([class*="disabled"]) {
-  color: var(--color-primary) !important;
-  opacity: 0.5;
-}
-
-/* Weekend header cells (Sat/Sun labels) - works for different locales */
-/* First weekday (Sunday in en, Monday in ru) and last column get orange if they are weekend */
+/* Weekend header cells (Sat/Sun labels): Monday-first locales (ru, ka) */
 .calendar-wrapper .rdp-weekday:nth-child(6),
 .calendar-wrapper .rdp-weekday:nth-child(7) {
-  color: var(--color-primary) !important;
+  color: var(--color-primary);
   font-weight: 700;
 }
 
-/* For locales where week starts on Sunday */
+/* Locales where the week starts on Sunday (en) */
 html[lang="en"] .calendar-wrapper .rdp-weekday:nth-child(1),
 html[lang="en"] .calendar-wrapper .rdp-weekday:nth-child(7) {
-  color: var(--color-primary) !important;
+  color: var(--color-primary);
   font-weight: 700;
-}
-
-/* Fix calendar grid alignment on mobile */
-.calendar-wrapper .rdp {
-  width: 100%;
-  max-width: 320px;
-}
-
-.calendar-wrapper .rdp table {
-  width: 100%;
-  table-layout: fixed;
-}
-
-.calendar-wrapper .rdp-weekdays,
-.calendar-wrapper .rdp-week {
-  display: grid !important;
-  grid-template-columns: repeat(7, 1fr) !important;
-  width: 100%;
-}
-
-.calendar-wrapper .rdp-weekday,
-.calendar-wrapper .rdp-day {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 100% !important;
-  min-width: 0 !important;
-}
-
-.calendar-wrapper .rdp-day button {
-  width: 40px;
-  height: 40px;
-  margin: 0 auto;
 }
 
 @media (max-width: 400px) {
-  .calendar-wrapper .rdp-day button {
-    width: 36px;
-    height: 36px;
-    font-size: 0.875rem;
+  .calendar-wrapper .rdp-root {
+    --rdp-day-width: 40px;
+    --rdp-day-height: 40px;
+    --rdp-day_button-width: 36px;
+    --rdp-day_button-height: 36px;
   }
 
   .calendar-wrapper .rdp-weekday {

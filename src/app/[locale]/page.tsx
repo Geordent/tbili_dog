@@ -11,6 +11,7 @@ import BookingForm from '@/components/BookingForm';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import MobileMenu from '@/components/MobileMenu';
 import ReviewsCarousel from '@/components/ReviewsCarousel';
+import PriceList from '@/components/PriceList';
 import { Link } from '@/i18n/routing';
 import { getPricingConfig, getAppSettings, getServices, getReviews, getPricePeriods, type AppSettings, type ServiceRow, type ReviewRow } from '@/lib/settings';
 import type { PricePeriod } from '@/lib/pricing-calc';
@@ -403,6 +404,17 @@ function HomePageContent({
           </div>
         </div>
       </section>
+
+      {/* ============================================ */}
+      {/* PRICES SECTION */}
+      {/* ============================================ */}
+      <PriceList
+        pricing={pricing}
+        services={services}
+        pricingMode={settings.pricingMode}
+        weekDiscount={pricing.discounts.weekDiscount}
+        hasSeasonalPeriods={periods.length > 0}
+      />
 
       {/* ============================================ */}
       {/* REVIEWS SECTION */}
