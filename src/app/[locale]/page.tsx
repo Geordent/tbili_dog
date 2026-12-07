@@ -12,7 +12,8 @@ import LanguageSwitcher from '@/components/LanguageSwitcher';
 import MobileMenu from '@/components/MobileMenu';
 import ReviewsCarousel from '@/components/ReviewsCarousel';
 import { Link } from '@/i18n/routing';
-import { getPricingConfig, getAppSettings, getServices, getReviews, type AppSettings, type ServiceRow, type ReviewRow } from '@/lib/settings';
+import { getPricingConfig, getAppSettings, getServices, getReviews, getPricePeriods, type AppSettings, type ServiceRow, type ReviewRow } from '@/lib/settings';
+import type { PricePeriod } from '@/lib/pricing-calc';
 import type { PricingConfig } from '@/config/pricing';
 
 interface PageProps {
@@ -27,15 +28,22 @@ export default async function HomePage({ params }: PageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [pricing, settings, services, reviews] = await Promise.all([
+  const [pricing, settings, services, reviews, periods] = await Promise.all([
     getPricingConfig(),
     getAppSettings(),
     getServices(),
     getReviews(),
+    getPricePeriods(),
   ]);
 
   return (
-    <HomePageContent pricing={pricing} settings={settings} services={services} reviews={reviews} />
+    <HomePageContent
+      pricing={pricing}
+      settings={settings}
+      services={services}
+      reviews={reviews}
+      periods={periods}
+    />
   );
 }
 
@@ -44,11 +52,13 @@ function HomePageContent({
   settings,
   services,
   reviews,
+  periods,
 }: {
   pricing: PricingConfig;
   settings: AppSettings;
   services: ServiceRow[];
   reviews: ReviewRow[];
+  periods: PricePeriod[];
 }) {
   const t = useTranslations();
   const TELEGRAM_BOT_LINK = `https://t.me/${settings.contactTelegram}`;
@@ -417,7 +427,7 @@ function HomePageContent({
           </div>
 
           {/* Booking Form */}
-          <BookingForm pricing={pricing} services={services} pricingMode={settings.pricingMode} />
+          <BookingForm pricing={pricing} services={services} pricingMode={settings.pricingMode} periods={periods} />
         </div>
       </section>
 

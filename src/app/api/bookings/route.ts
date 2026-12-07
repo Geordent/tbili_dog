@@ -8,8 +8,9 @@ import { createClient } from '@supabase/supabase-js';
 import { LRUCache } from 'lru-cache';
 import { createSupabaseServer } from '@/lib/supabase/server';
 import { bookingFormSchema } from '@/lib/validations';
-import { getServiceName, calculateDays, calculateTotalPrice } from '@/config/pricing';
-import { getPricingConfig, getServices, getAppSettings } from '@/lib/settings';
+import { getServiceName } from '@/config/pricing';
+import { getPricingConfig, getServices, getAppSettings, getPricePeriods } from '@/lib/settings';
+import { quoteOrder } from '@/lib/pricing-calc';
 import { toFullPhone } from '@/lib/phone';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
@@ -342,12 +343,12 @@ export async function POST(request: NextRequest) {
     // SERVER-SIDE PRICE CALCULATION (never trust client total)
     // The client-supplied totalPrice is ignored; we recompute authoritatively.
     // ============================================
-    const [pricingConfig, services, settings] = await Promise.all([
+    const [pricingConfig, services, settings, pricePeriods] = await Promise.all([
       getPricingConfig(),
       getServices(),
       getAppSettings(),
+      getPricePeriods(),
     ]);
-    const bookingDays = calculateDays(new Date(data.startDate), new Date(data.endDate));
 
     // Composite order: every selected service. Falls back to the single primary
     // service for older single-service payloads.
@@ -381,12 +382,10 @@ export async function POST(request: NextRequest) {
       selectedServices.some(
         (id) => activeServices.find((s) => s.id === id)?.price_on_request
       );
+    // Same calculation the form shows (seasonal periods + week discount).
     const totalPrice = priceOnRequest
       ? 0
-      : selectedServices.reduce(
-          (sum, s) => sum + calculateTotalPrice(s, bookingDays, 1, pricingConfig).total,
-          0
-        );
+      : quoteOrder(selectedServices, data.startDate, data.endDate, pricingConfig, pricePeriods).total;
 
     const supabaseAdmin = getAdminClient();
 

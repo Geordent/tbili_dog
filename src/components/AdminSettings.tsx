@@ -7,6 +7,8 @@
 import { useState } from 'react';
 import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users, CalendarDays, Star } from 'lucide-react';
 import { Link } from '@/i18n/routing';
+import PricePeriodsAdmin from '@/components/PricePeriodsAdmin';
+import type { AdminPricePeriod } from '@/lib/price-periods-admin';
 
 type ServiceId = 'hotel' | 'daycare' | 'grooming';
 
@@ -17,6 +19,7 @@ interface ServiceRow {
   active: boolean;
   sort_order: number;
   price_on_request: boolean;
+  price_from: boolean;
 }
 
 interface SettingsRow {
@@ -54,12 +57,14 @@ export default function AdminSettings({
   adminName,
   initialAdmins,
   selfProfileId,
+  initialPeriods = [],
 }: {
   initialServices: ServiceRow[];
   initialSettings: SettingsRow | null;
   adminName: string | null;
   initialAdmins: AdminItem[];
   selfProfileId: string;
+  initialPeriods?: AdminPricePeriod[];
 }) {
   const [services, setServices] = useState<ServiceRow[]>(
     initialServices.map((s) => ({
@@ -67,6 +72,7 @@ export default function AdminSettings({
       price_per_day: Number(s.price_per_day),
       min_days: Number(s.min_days),
       price_on_request: Boolean(s.price_on_request),
+      price_from: Boolean(s.price_from),
     }))
   );
   const [settings, setSettings] = useState<SettingsRow>({
@@ -150,6 +156,7 @@ export default function AdminSettings({
             min_days: s.min_days,
             active: s.active,
             price_on_request: s.price_on_request,
+            price_from: s.price_from,
           })),
           settings: {
             week_discount: settings.week_discount,
@@ -322,10 +329,35 @@ export default function AdminSettings({
                   />
                   Договорная
                 </label>
+                <label
+                  className="flex items-center gap-2 text-sm text-gray-600"
+                  title="На сайте цена показывается как «от 50 ₾/день». Расчёт суммы не меняется."
+                >
+                  <input
+                    type="checkbox"
+                    checked={s.price_from}
+                    disabled={s.price_on_request}
+                    onChange={(e) => updateService(s.id, { price_from: e.target.checked })}
+                    className="w-4 h-4"
+                  />
+                  Цена «от»
+                </label>
               </div>
             ))}
           </div>
+          <p className="text-xs text-gray-400 mt-3">
+            «Цена от» показывает на сайте «от 50 ₾/день». Итоговую сумму брони вы можете
+            уточнить в календаре броней.
+          </p>
         </section>
+
+        {/* Seasonal discounts / markups — saved immediately, not with the button below */}
+        <PricePeriodsAdmin
+          initialPeriods={initialPeriods}
+          servicePrices={Object.fromEntries(
+            services.filter((s) => Number.isFinite(s.price_per_day)).map((s) => [s.id, s.price_per_day])
+          )}
+        />
 
         {/* Discounts & capacity */}
         <section className="bg-white rounded-3xl shadow-lg p-6 mb-6">

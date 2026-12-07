@@ -10,7 +10,8 @@ import { createClient } from '@supabase/supabase-js';
 import { LRUCache } from 'lru-cache';
 import { z } from 'zod';
 import { phoneRegex } from '@/lib/validations';
-import { getServices, getAppSettings } from '@/lib/settings';
+import { getServices, getAppSettings, getPricingConfig, getPricePeriods } from '@/lib/settings';
+import { quoteOrder } from '@/lib/pricing-calc';
 import { PRICING, type ServiceType } from '@/config/pricing';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { alertAdmin } from '@/lib/alert';
@@ -148,7 +149,12 @@ export async function POST(request: NextRequest) {
     const data = parsed.data;
 
     // Resolve services + pricing mode from DB (single source of truth).
-    const [services, settings] = await Promise.all([getServices(), getAppSettings()]);
+    const [services, settings, pricingConfig, pricePeriods] = await Promise.all([
+      getServices(),
+      getAppSettings(),
+      getPricingConfig(),
+      getPricePeriods(),
+    ]);
     const activeServices = services.filter((s) => s.active);
     const activeIds = new Set(activeServices.map((s) => s.id));
 
@@ -169,15 +175,11 @@ export async function POST(request: NextRequest) {
     const isPriceOnRequest = globalOnRequest || anyServiceOnRequest;
 
     // Estimate price only when fixed pricing applies and dates are given.
+    // Same quote as the form and /api/bookings (seasonal periods + week
+    // discount; the old per-day sum here ignored the week discount).
     let estimatedPrice: number | null = null;
     if (!isPriceOnRequest && data.startDate && data.endDate) {
-      const start = new Date(data.startDate);
-      const end = new Date(data.endDate);
-      const days = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / 86_400_000) + 1);
-      estimatedPrice = chosen.reduce((sum, id) => {
-        const svc = activeServices.find((s) => s.id === id);
-        return sum + (svc ? Number(svc.price_per_day) * days : 0);
-      }, 0);
+      estimatedPrice = quoteOrder(chosen, data.startDate, data.endDate, pricingConfig, pricePeriods).total;
     }
 
     const petAge =
