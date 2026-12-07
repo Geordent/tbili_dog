@@ -125,6 +125,19 @@ export async function PUT(request: NextRequest) {
     }
 
     if (error) {
+      // UNIQUE(phone): the number already belongs to another client (often their
+      // own earlier guest booking). Say so instead of a generic 500. Merging the
+      // guest record into the account needs phone verification (planned).
+      if ((error as { code?: string }).code === '23505') {
+        return NextResponse.json(
+          {
+            error:
+              'Этот номер уже есть в нашей базе. Напишите нам в Telegram, мы привяжем его к вашему аккаунту.',
+            code: 'phone_taken',
+          },
+          { status: 409 }
+        );
+      }
       console.error('Profile save error:', error);
       return NextResponse.json({ error: 'Failed to save profile' }, { status: 500 });
     }
@@ -144,6 +157,10 @@ export async function PUT(request: NextRequest) {
           .from('telegram_threads')
           .select('telegram_user_id')
           .eq('phone', fullPhone)
+          // Only claim a thread nobody owns yet. The phone here is typed by the
+          // user and NOT verified, so re-pointing a thread already linked to
+          // another profile would redirect that person's notifications.
+          .is('profile_id', null)
           .limit(1)
           .maybeSingle();
 
