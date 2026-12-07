@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
     : await db.from('profiles').insert({
         auth_user_id: user.id,
         full_name: user.fullName || user.email.split('@')[0] || 'Admin',
-        phone: '',
+        phone: null, // '' collided on UNIQUE(phone) — migration 019
         role: 'admin',
       });
 

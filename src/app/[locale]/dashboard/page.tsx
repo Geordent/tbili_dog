@@ -65,7 +65,8 @@ export default async function DashboardPage({ params }: PageProps) {
         {
           auth_user_id: user.id,
           full_name: fullName,
-          phone: metadata.phone || '',
+          // NULL, not '' — see migration 019 (UNIQUE phone collided on '').
+          phone: metadata.phone || null,
         },
         { onConflict: 'auth_user_id', ignoreDuplicates: true }
       );
