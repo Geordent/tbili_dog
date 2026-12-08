@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { getAdminContext } from '@/lib/admin';
+import { reportWaitingOnFullDays } from '@/lib/full-days';
 import { validateStayDates, STAY_DATE_MESSAGES, isValidIsoDate, inclusiveDays, MAX_AVAILABILITY_RANGE_DAYS } from '@/lib/booking-dates';
 
 function adminDb() {
@@ -190,5 +191,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return NextResponse.json({ success: true, id: booking.id });
+  // A manual confirmed booking can fill a day that requests are waiting on.
+  const waitingOnFullDays = await reportWaitingOnFullDays(db, booking.id);
+
+  return NextResponse.json({ success: true, id: booking.id, waitingOnFullDays });
 }

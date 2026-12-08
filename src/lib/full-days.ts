@@ -1,0 +1,150 @@
+// ============================================
+// After a booking is confirmed: which of its days are now full, and which
+// pending requests are still waiting on those days. Requests do not hold a
+// place (migration 024), so they are not cancelled automatically; the admin
+// gets a hint to reject them or agree other dates.
+// ============================================
+
+import { addDays, format, parseISO } from 'date-fns';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { callTelegram } from '@/lib/bot-token';
+
+export interface RangeRow {
+  id: string;
+  pet_id: string;
+  start_date: string;
+  end_date: string;
+}
+
+export interface WaitingRequest extends RangeRow {
+  clientName: string | null;
+}
+
+function eachDay(start: string, end: string): string[] {
+  const out: string[] = [];
+  let d = parseISO(start);
+  const last = parseISO(end);
+  for (let i = 0; d <= last && i < 400; i++) {
+    out.push(format(d, 'yyyy-MM-dd'));
+    d = addDays(d, 1);
+  }
+  return out;
+}
+
+/**
+ * Days of `range` where distinct confirmed dogs >= capacity, and the pending
+ * requests that touch at least one of those days. Pure, unit-tested.
+ */
+export function fullDaysAndWaiting<P extends RangeRow>(
+  range: { start: string; end: string },
+  confirmed: RangeRow[],
+  pending: P[],
+  capacity: number
+): { fullDays: string[]; waiting: P[] } {
+  const pets = new Map<string, Set<string>>();
+  for (const b of confirmed) {
+    for (const day of eachDay(b.start_date, b.end_date)) {
+      if (day < range.start || day > range.end) continue;
+      if (!pets.has(day)) pets.set(day, new Set());
+      pets.get(day)!.add(b.pet_id);
+    }
+  }
+  const fullDays = eachDay(range.start, range.end).filter((d) => (pets.get(d)?.size ?? 0) >= capacity);
+  const full = new Set(fullDays);
+  // Capacity counts distinct dogs: a request for a dog already confirmed on
+  // that day takes no extra place, so it is not blocked.
+  const waiting = pending.filter((p) =>
+    eachDay(p.start_date, p.end_date).some((d) => full.has(d) && !pets.get(d)!.has(p.pet_id))
+  );
+  return { fullDays, waiting };
+}
+
+function fmt(d: string): string {
+  try {
+    return format(parseISO(d), 'dd.MM');
+  } catch {
+    return d;
+  }
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** "10.05, 11.05, 12.05" -> "10.05-12.05" for consecutive runs. */
+export function compactDays(days: string[]): string {
+  const parts: string[] = [];
+  let i = 0;
+  while (i < days.length) {
+    let j = i;
+    while (j + 1 < days.length && format(addDays(parseISO(days[j]), 1), 'yyyy-MM-dd') === days[j + 1]) j++;
+    parts.push(i === j ? fmt(days[i]) : `${fmt(days[i])}-${fmt(days[j])}`);
+    i = j + 1;
+  }
+  return parts.join(', ');
+}
+
+/**
+ * For a just-confirmed booking: if some of its days are now full and requests
+ * are still waiting on them, tell the admins in Telegram. Best-effort, never
+ * throws. Returns the number of waiting requests (0 when none / on error).
+ */
+export async function reportWaitingOnFullDays(db: SupabaseClient, bookingId: string): Promise<number> {
+  try {
+    const { data: booking } = await db
+      .from('bookings')
+      .select('id, status, start_date, end_date')
+      .eq('id', bookingId)
+      .single();
+    if (!booking || booking.status !== 'confirmed') return 0;
+
+    const { data: settings } = await db.from('app_settings').select('max_capacity').eq('id', 1).maybeSingle();
+    const capacity = Number(settings?.max_capacity) || 3;
+
+    const overlap = (status: string) =>
+      db
+        .from('bookings')
+        .select('id, pet_id, start_date, end_date, profiles:user_id (full_name)')
+        .eq('status', status)
+        .lte('start_date', booking.end_date)
+        .gte('end_date', booking.start_date);
+    const [{ data: confirmed }, { data: pending }] = await Promise.all([overlap('confirmed'), overlap('pending')]);
+
+    const pendingRows: WaitingRequest[] = (pending ?? []).map((p) => ({
+      id: p.id as string,
+      pet_id: p.pet_id as string,
+      start_date: p.start_date as string,
+      end_date: p.end_date as string,
+      clientName: ((p.profiles as unknown as { full_name?: string } | null)?.full_name ?? null) || null,
+    }));
+    const { fullDays, waiting } = fullDaysAndWaiting(
+      { start: booking.start_date as string, end: booking.end_date as string },
+      (confirmed ?? []) as RangeRow[],
+      pendingRows,
+      capacity
+    );
+    if (fullDays.length === 0 || waiting.length === 0) return 0;
+
+    const lines = waiting
+      .slice(0, 10)
+      .map(
+        (w) =>
+          `• #${w.id.slice(0, 8).toUpperCase()} ${escapeHtml(w.clientName || 'клиент')}, ${fmt(w.start_date)}-${fmt(w.end_date)}`
+      );
+    if (waiting.length > 10) lines.push(`• …и ещё ${waiting.length - 10}`);
+    const text =
+      `📅 <b>Мест больше нет:</b> ${compactDays(fullDays)}\n\n` +
+      `На эти дни ещё ждут ответа заявки (${waiting.length}):\n${lines.join('\n')}\n\n` +
+      `Подтвердить их уже нельзя. Отклоните или согласуйте с клиентами другие даты.`;
+
+    const chatId = process.env.TELEGRAM_ADMIN_GROUP_ID || process.env.TELEGRAM_ADMIN_CHAT_ID;
+    if (chatId) {
+      const res = await callTelegram('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML' });
+      if (!res.ok) console.error('[FULL-DAYS] admin hint failed:', res.description);
+    }
+    return waiting.length;
+  } catch (e) {
+    console.error('[FULL-DAYS] report failed:', e);
+    return 0;
+  }
+}
