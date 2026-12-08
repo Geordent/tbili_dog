@@ -7,11 +7,11 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
-import { useForm } from 'react-hook-form';
+import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { DayPicker, DateRange } from 'react-day-picker';
 import { ru, enUS, ka } from 'date-fns/locale';
-import { format, differenceInDays, addMonths } from 'date-fns';
+import { format, differenceInDays, addMonths, parseISO } from 'date-fns';
 import {
   Home,
   HeartHandshake,
@@ -28,7 +28,7 @@ import {
   AlertCircle,
   ChevronDown,
   Plus,
-  LogIn,
+
 } from 'lucide-react';
 import {
   PRICING,
@@ -44,6 +44,9 @@ import type { Locale } from '@/i18n/config';
 import { Link } from '@/i18n/routing';
 import TelegramConnectNudge from '@/components/TelegramConnectNudge';
 import VisitClock from '@/components/VisitClock';
+import AuthPromptModal from '@/components/AuthPromptModal';
+import { saveDraft, loadDraft, clearDraft } from '@/lib/booking-draft';
+import { bookingReturnPath, RESUME_PARAM } from '@/lib/return-to';
 import { validateSlots, formatHours, type VisitSlot } from '@/lib/visit-slots';
 
 // ============================================
@@ -196,48 +199,109 @@ export default function BookingForm({
   // FETCH USER DATA (if logged in)
   // ============================================
 
+  // Shown after a guest's draft came back (see restoreDraft below).
+  const [draftRestored, setDraftRestored] = useState(false);
+
   useEffect(() => {
+    // A stale run (React dev runs effects twice, or the form unmounts) must not
+    // overwrite the newer one, otherwise the restored pet was replaced by the
+    // first saved pet.
+    let cancelled = false;
+
     const fetchUserData = async () => {
+      let signedIn = false;
+      let profile: UserProfile | null = null;
+      let pets: UserPet[] = [];
       try {
-        // Try to fetch profile - if fails, user is not logged in
         const profileRes = await fetch('/api/profile');
-
+        // 404: signed in, profile not created yet (fresh e-mail sign-up); the
+        // booking API creates it from the name and phone in this form.
+        if (profileRes.status === 404) signedIn = true;
         if (profileRes.ok) {
-          const { profile } = await profileRes.json();
+          profile = (await profileRes.json()).profile ?? null;
           if (profile) {
-            setIsLoggedIn(true);
-            setUserProfile(profile);
-
-            // Pre-fill form with user data
-            setValue('fullName', profile.full_name);
-            setValue('phone', profile.phone);
-
-            // Fetch pets
+            signedIn = true;
             const petsRes = await fetch('/api/pets');
-            if (petsRes.ok) {
-              const { pets } = await petsRes.json();
-              setUserPets(pets || []);
-
-              // Auto-select first pet if available
-              if (pets && pets.length > 0) {
-                setSelectedPetId(pets[0].id);
-                setValue('petName', pets[0].name);
-                setValue('petBreed', pets[0].breed || '');
-                setValue('petAge', pets[0].age?.toString() || '');
-              }
-            }
+            if (petsRes.ok) pets = (await petsRes.json()).pets || [];
           }
         }
-      } catch (error) {
-        // User is not logged in, continue as guest
-        console.log('Guest mode');
-      } finally {
-        setIsLoadingUser(false);
+      } catch {
+        // network error: continue as a guest
+      }
+      if (cancelled) return;
+
+      setIsLoggedIn(signedIn);
+      setUserProfile(profile);
+      setUserPets(pets);
+      if (profile) {
+        setValue('fullName', profile.full_name || '');
+        setValue('phone', profile.phone || '');
+      }
+      if (pets.length > 0) {
+        setSelectedPetId(pets[0].id);
+        setValue('petName', pets[0].name);
+        setValue('petBreed', pets[0].breed || '');
+        setValue('petAge', pets[0].age?.toString() || '');
+      }
+      if (signedIn) restoreDraft(profile, pets);
+      dropResumeFlag();
+      setIsLoadingUser(false);
+    };
+
+    /** The form a guest filled before signing in (lib/booking-draft). */
+    const restoreDraft = (profile: UserProfile | null, pets: UserPet[]) => {
+      const d = loadDraft();
+      if (!d) return;
+      clearDraft();
+
+      setValue('serviceTypes', d.serviceTypes);
+      setValue('serviceType', d.serviceTypes[0]);
+      setValue('paymentMethod', d.paymentMethod);
+      setValue('notes', d.notes);
+      // The profile wins; the draft fills only what the profile does not have.
+      if (!profile?.full_name) setValue('fullName', d.fullName);
+      if (!profile?.phone) setValue('phone', d.phone);
+
+      const samePet = pets.find((p) => p.name.trim().toLowerCase() === d.petName.trim().toLowerCase());
+      if (samePet) {
+        setSelectedPetId(samePet.id);
+        setValue('petName', samePet.name);
+        setValue('petBreed', samePet.breed || '');
+        setValue('petAge', samePet.age?.toString() || '');
+      } else if (d.petName) {
+        // A new pet: the booking API adds it to the profile.
+        if (pets.length > 0) setSelectedPetId('new');
+        setValue('petName', d.petName);
+        setValue('petBreed', d.petBreed);
+        setValue('petAge', d.petAge);
+      }
+
+      setDateRange({ from: parseISO(d.startDate), to: parseISO(d.endDate) });
+      setVisitSlots(d.visitSlots);
+      setDraftRestored(true);
+      setTimeout(() => document.getElementById('booking')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    };
+
+    /** Remove "?resume=1" from the address bar. */
+    const dropResumeFlag = () => {
+      try {
+        const url = new URL(window.location.href);
+        if (!url.searchParams.has(RESUME_PARAM)) return;
+        url.searchParams.delete(RESUME_PARAM);
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      } catch {
+        /* ignore */
       }
     };
 
     fetchUserData();
+    return () => {
+      cancelled = true;
+    };
   }, [setValue]);
+
+  // Guest pressed "Забронировать": the form is saved, ask to sign in.
+  const [authPrompt, setAuthPrompt] = useState<string | null>(null);
 
   // ============================================
   // FETCH UNAVAILABLE DATES
@@ -396,16 +460,37 @@ export default function BookingForm({
     }
     reviewedRef.current = false;
 
+    // Not signed in: keep everything in this browser and ask to sign in or
+    // register; after that the form comes back filled (see RESTORE above).
+    if (!isLoggedIn) {
+      saveDraft({
+        fullName: data.fullName,
+        phone: data.phone,
+        petName: data.petName,
+        petBreed: data.petBreed || '',
+        petAge: data.petAge || '',
+        serviceTypes: data.serviceTypes,
+        paymentMethod: data.paymentMethod,
+        notes: data.notes || '',
+        startDate: format(dateRange.from, 'yyyy-MM-dd'),
+        endDate: format(dateRange.to, 'yyyy-MM-dd'),
+        visitSlots: isVisits ? visitSlots : [],
+      });
+      setServerError('');
+      setStatus('idle');
+      setAuthPrompt(bookingReturnPath(window.location.pathname));
+      return;
+    }
+
     setStatus('loading');
     setServerError('');
 
     try {
       // Route the submission:
-      //  • guests (not logged in) and any negotiable-price order  -> /api/leads
-      //    (a contact request; does not hold a calendar slot)
-      //  • logged-in user with fixed price                        -> /api/bookings
-      //    (a real booking that reserves capacity)
-      const useLeads = !isLoggedIn || selectedOnRequest;
+      //  • any negotiable-price order          -> /api/leads (a contact request)
+      //  • fixed price                          -> /api/bookings
+      // Guests never get here: they are asked to sign in first (above).
+      const useLeads = selectedOnRequest;
       const endpoint = useLeads ? '/api/leads' : '/api/bookings';
 
       const response = await fetch(endpoint, {
@@ -442,6 +527,33 @@ export default function BookingForm({
     }
   };
 
+  // Some field is not filled: name the fields next to the button and bring
+  // the first one into view (before, the message appeared in the other
+  // column or far below and the button looked dead).
+  const onInvalid = (errs: FieldErrors<BookingFormData>) => {
+    const order: (keyof BookingFormData)[] = ['serviceTypes', 'startDate', 'endDate', 'petName', 'fullName', 'phone', 'notes'];
+    const missing = order.filter((k) => errs[k]);
+    const labels: Partial<Record<keyof BookingFormData, string>> = {
+      petName: t('booking.petName'),
+      fullName: t('booking.yourName'),
+      phone: t('booking.phone'),
+      startDate: t('success.dates'),
+      endDate: t('success.dates'),
+      notes: t('booking.comment'),
+    };
+    const names = [...new Set(missing.map((k) => labels[k]).filter(Boolean))];
+    setServerError(names.length ? t('errors.fillMissing', { fields: names.join(', ') }) : t('errors.somethingWrong'));
+    setStatus('error');
+    const first = missing[0];
+    const el = first
+      ? document.querySelector<HTMLElement>(`[name="${first}"]:not([type="hidden"])`)
+      : null;
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => el.focus({ preventScroll: true }), 400);
+    }
+  };
+
   const handleReset = () => {
     setStatus('idle');
     setDateRange(undefined);
@@ -470,41 +582,6 @@ export default function BookingForm({
     return (
       <div className="flex items-center justify-center p-12">
         <Loader2 className="w-8 h-8 text-primary-500 animate-spin" />
-      </div>
-    );
-  }
-
-  // ============================================
-  // LOGIN REQUIRED STATE
-  // ============================================
-
-  if (!isLoggedIn) {
-    return (
-      <div className="bg-white/80 backdrop-blur-md border border-white/50 rounded-3xl shadow-lg p-8 md:p-12 text-center animate-fade-in">
-        <div className="w-20 h-20 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-6">
-          <LogIn className="w-10 h-10 text-orange-500" />
-        </div>
-        <h3 className="text-2xl font-bold text-gray-900 mb-3">
-          {t('errors.unauthorized')}
-        </h3>
-        <p className="text-gray-600 mb-6 max-w-md mx-auto">
-          {t('booking.loginRequired')}
-        </p>
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Link
-            href="/auth/login?returnTo=/"
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 gradient-primary text-white font-bold rounded-xl shadow-lg shadow-orange-200 hover:opacity-90 transition-all"
-          >
-            <LogIn className="w-5 h-5" />
-            {t('auth.signIn')}
-          </Link>
-          <Link
-            href="/auth/register"
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white/70 backdrop-blur-md border border-white/50 hover:bg-white/90 text-gray-700 font-medium rounded-xl transition-all"
-          >
-            {t('auth.signUp')}
-          </Link>
-        </div>
       </div>
     );
   }
@@ -564,7 +641,13 @@ export default function BookingForm({
   // ============================================
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="w-full">
+    <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="w-full">
+      {draftRestored && (
+        <div className="mb-4 p-4 rounded-2xl bg-sage-50 border border-sage-200 text-sm text-sage-800 flex items-start gap-2" role="status">
+          <CheckCircle2 className="w-5 h-5 flex-shrink-0 text-sage-600" />
+          <span>{t('booking.draftRestored')}</span>
+        </div>
+      )}
       {/* Anti-spam honeypot: off-screen, skipped by keyboard and screen readers. */}
       <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', top: 'auto', width: 1, height: 1, overflow: 'hidden' }}>
         <label>
@@ -660,6 +743,25 @@ export default function BookingForm({
             <div className="mt-4 p-3 bg-orange-50 rounded-2xl text-sm text-gray-700">
               {t('visits.summary', { hours: formatHours(visitHours, locale), days: priceCalculation.days })}
             </div>
+          )}
+
+          {/* Finish right here: the review window opens, or the missing fields are named */}
+          {status === 'error' && serverError && (
+            <div className="mt-4 p-3 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600 flex items-center gap-2" role="alert">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              {serverError}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={status === 'loading' || !dateRange?.from || !dateRange?.to}
+            className="mt-4 w-full py-3.5 px-6 bg-gradient-to-r from-primary-500 to-orange-400 hover:from-primary-600 hover:to-orange-500 disabled:from-gray-300 disabled:to-gray-400 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 disabled:shadow-none transition-all flex items-center justify-center gap-2"
+          >
+            {status === 'loading' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Dog className="w-5 h-5" />}
+            {status === 'loading' ? t('booking.sending') : t('booking.bookNow')}
+          </button>
+          {(!dateRange?.from || !dateRange?.to) && (
+            <p className="mt-2 text-xs text-center text-gray-400">{t('errors.selectDates')}</p>
           )}
         </div>
         ) : (
@@ -914,7 +1016,7 @@ export default function BookingForm({
           {/* ============================================ */}
           {/* CONTACT DETAILS */}
           {/* ============================================ */}
-          {isLoggedIn && userProfile ? (
+          {isLoggedIn && userProfile?.full_name && userProfile?.phone ? (
             /* Logged-in user: Show read-only profile info */
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -1137,6 +1239,9 @@ export default function BookingForm({
                 </>
               )}
             </button>
+            {(!dateRange?.from || !dateRange?.to) && (
+              <p className="mt-2 text-xs text-center text-gray-400">{t('errors.selectDates')}</p>
+            )}
           </div>
         </div>
       </div>
@@ -1208,6 +1313,7 @@ export default function BookingForm({
           </div>
         </div>
       )}
+      {authPrompt && <AuthPromptModal returnTo={authPrompt} onClose={() => setAuthPrompt(null)} />}
     </form>
   );
 }

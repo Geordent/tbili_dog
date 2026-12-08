@@ -4,7 +4,7 @@
 
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -12,6 +12,8 @@ import { Link, useRouter } from '@/i18n/routing';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { signUpSchema, type SignUpData } from '@/lib/validations';
 import { authErrorKey } from '@/lib/auth-errors';
+import { safeReturnTo } from '@/lib/return-to';
+import { loadDraft } from '@/lib/booking-draft';
 import AuthCaptcha, { captchaEnabled, type AuthCaptchaHandle } from '@/components/AuthCaptcha';
 import { Mail, Lock, User, Phone, Loader2, AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
@@ -28,10 +30,21 @@ export default function RegisterPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<SignUpData>({
     resolver: zodResolver(signUpSchema),
   });
+
+  // Came from the booking form: go back there after sign-up, and fill the
+  // name and phone the person already typed in the booking form.
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  useEffect(() => {
+    setReturnTo(safeReturnTo(new URLSearchParams(window.location.search).get('returnTo')));
+    const draft = loadDraft();
+    if (draft?.fullName) setValue('fullName', draft.fullName);
+    if (draft?.phone) setValue('phone', draft.phone);
+  }, [setValue]);
 
   const onSubmit = async (data: SignUpData) => {
     if (captchaEnabled && !captchaToken) {
@@ -75,6 +88,10 @@ export default function RegisterPage() {
       // "Confirm email" off in Supabase: the user is signed in right away.
       // The dashboard creates the profile (name + phone from the form).
       if (authData.session) {
+        if (returnTo) {
+          window.location.assign(returnTo);
+          return;
+        }
         router.push('/dashboard');
         router.refresh();
         return;
@@ -104,7 +121,7 @@ export default function RegisterPage() {
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${siteUrl}/auth/callback?next=/dashboard`,
+          redirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(returnTo || '/dashboard')}`,
           queryParams: {
             access_type: 'offline',
             prompt: 'consent',
@@ -181,6 +198,13 @@ export default function RegisterPage() {
           )}
 
           {/* Form */}
+{/* Came from the booking form: the request is kept and comes back after sign-in */}
+          {returnTo?.includes('resume=') && (
+            <div className="mb-6 p-3 bg-sage-50 border border-sage-200 rounded-xl text-sm text-sage-800">
+              {t('booking.authDraftHint')}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <div className="relative">
@@ -336,7 +360,7 @@ export default function RegisterPage() {
           {/* Login link */}
           <p className="text-center text-sm text-gray-500 mt-6">
             {t('auth.hasAccount')}{' '}
-            <Link href="/auth/login" className="text-primary-500 hover:text-primary-600 font-medium">
+            <Link href={returnTo ? `/auth/login?returnTo=${encodeURIComponent(returnTo)}` : '/auth/login'} className="text-primary-500 hover:text-primary-600 font-medium">
               {t('auth.signIn')}
             </Link>
           </p>

@@ -3,6 +3,7 @@
 // ============================================
 
 import { NextRequest, NextResponse } from 'next/server';
+import { safeReturnTo } from '@/lib/return-to';
 import { createServerClient } from '@supabase/ssr';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest) {
   // Only allow internal same-origin paths to prevent open redirects: a single
   // leading slash (not protocol-relative `//`), no scheme, no backslash.
   const rawNext = searchParams.get('next') ?? '/dashboard';
-  const next = /^\/(?!\/)[\w\-/?=&.%]*$/.test(rawNext) ? rawNext : '/dashboard';
+  const next = safeReturnTo(rawNext) ?? '/dashboard';
   const errorParam = searchParams.get('error');
   const errorDescription = searchParams.get('error_description');
 
