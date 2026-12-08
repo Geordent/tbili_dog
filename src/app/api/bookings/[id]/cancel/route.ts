@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import { createSupabaseServer } from '@/lib/supabase/server';
 import { todayInTbilisi } from '@/lib/dates';
 import { callTelegram } from '@/lib/bot-token';
+import { retireBookingButtons } from '@/lib/telegram-notify';
 
 function getAdminClient() {
   return createClient(
@@ -110,6 +111,9 @@ export async function POST(
       booking.id.slice(0, 8).toUpperCase(),
       profile.full_name || 'Клиент'
     );
+    // The request card in the group keeps its buttons otherwise; pressing
+    // them later looked like the bot froze.
+    await retireBookingButtons(admin, booking.id, '🚫 Клиент отменил эту заявку на сайте. Кнопки больше не нужны.');
 
     return NextResponse.json({ success: true });
   } catch (error) {

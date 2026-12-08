@@ -10,7 +10,7 @@ import {
   eachDayOfInterval,
   parseISO,
 } from 'date-fns';
-import { notifyClientBookingStatus } from '@/lib/telegram-notify';
+import { notifyClientBookingStatus, retireBookingButtons } from '@/lib/telegram-notify';
 import { reportWaitingOnFullDays } from '@/lib/full-days';
 import { getServiceName, type ServiceType } from '@/config/pricing';
 import { formatHours, formatSlots, type VisitSlot } from '@/lib/visit-slots';
@@ -407,6 +407,8 @@ export async function handleAdminMenuCallback(ctx: CallbackCtx, data: string): P
         },
       });
 
+      // The request card in the group must not keep live buttons.
+      await retireBookingButtons(supabase, bookingId, '✅ Подтверждено через меню бота /admin.');
       console.log(`[CALLBACK] Booking ${bookingId} confirmed`);
       // Requests still waiting on days this booking just filled -> hint.
       await reportWaitingOnFullDays(supabase, bookingId);
@@ -443,6 +445,7 @@ export async function handleAdminMenuCallback(ctx: CallbackCtx, data: string): P
         },
       });
 
+      await retireBookingButtons(supabase, bookingId, '🚫 Отменено через меню бота /admin.');
       console.log(`[CALLBACK] Booking ${bookingId} cancelled`);
       return true;
     }

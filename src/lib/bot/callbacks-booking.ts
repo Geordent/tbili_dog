@@ -6,9 +6,40 @@ import { REJECT_REASON_BUTTONS, reasonFromCode } from '@/lib/booking-reasons';
 import { reportWaitingOnFullDays } from '@/lib/full-days';
 import type { Context, Filter } from 'grammy';
 import { getSupabaseAdmin } from './shared';
-import { transitionBookingStatus, notDeliveredNote, replyTransitionFailure, bookingContactBlock } from './transitions';
+import {
+  transitionBookingStatus,
+  notDeliveredNote,
+  replyTransitionFailure,
+  bookingContactBlock,
+  STATUS_LABELS_RU,
+} from './transitions';
 
 export type CallbackCtx = Filter<Context, 'callback_query:data'>;
+
+/**
+ * A button on a request that is already decided (e.g. the client cancelled it
+ * on the site): say so in a popup, remove the buttons and mark the message.
+ * Before, the bot first answered "⏳ Подтверждаем..." and the reply got lost,
+ * so the button looked frozen.
+ */
+async function retireStale(ctx: CallbackCtx, status: string | undefined): Promise<void> {
+  const label = STATUS_LABELS_RU[status ?? ''] ?? status ?? 'изменена';
+  await ctx
+    .answerCallbackQuery({ text: `⚠️ Заявка уже неактуальна: бронь ${label}.`, show_alert: true })
+    .catch(() => {});
+  const original = ctx.callbackQuery.message?.text;
+  try {
+    if (original) {
+      await ctx.editMessageText(`${original}\n\n⚠️ НЕАКТУАЛЬНО: бронь ${label}`, {
+        reply_markup: { inline_keyboard: [] },
+      });
+    } else {
+      await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } });
+    }
+  } catch {
+    // message too old / already edited: the popup above is enough
+  }
+}
 
 export async function handleBookingCallback(ctx: CallbackCtx, data: string): Promise<boolean> {
   const supabase = getSupabaseAdmin();
@@ -19,16 +50,20 @@ export async function handleBookingCallback(ctx: CallbackCtx, data: string): Pro
       const bookingId = data.replace('confirm_', '');
       console.log(`[CALLBACK] Confirm booking notification: ${bookingId}`);
 
-      await ctx.answerCallbackQuery({ text: '⏳ Подтверждаем...' });
-
       // Compare-and-swap: only a still-pending booking may be confirmed. Without
       // this guard a stale "Confirm" button resurrected bookings the client had
       // already cancelled (and told the client they were confirmed).
       const confirmed = await transitionBookingStatus(supabase, bookingId, ['pending'], 'confirmed');
       if (!confirmed.ok) {
+        if (confirmed.reason === 'wrong_status') {
+          await retireStale(ctx, confirmed.currentStatus);
+          return true;
+        }
+        await ctx.answerCallbackQuery({ text: '⚠️ Не получилось подтвердить' }).catch(() => {});
         await replyTransitionFailure(ctx, confirmed, 'подтвердить', bookingId);
         return true;
       }
+      await ctx.answerCallbackQuery({ text: '✅ Подтверждено' }).catch(() => {});
 
       const delivered = await notifyClientBookingStatus(supabase, bookingId, 'confirmed');
       const note = await notDeliveredNote(supabase, bookingId, delivered);
@@ -56,6 +91,11 @@ export async function handleBookingCallback(ctx: CallbackCtx, data: string): Pro
     if (data.startsWith('reject_')) {
       // Step 1: ask for a reason (shown to the client). Nothing changes yet.
       const bookingId = data.replace('reject_', '');
+      const { data: cur } = await supabase.from('bookings').select('status').eq('id', bookingId).maybeSingle();
+      if (cur && !['pending', 'confirmed'].includes(cur.status as string)) {
+        await retireStale(ctx, cur.status as string);
+        return true;
+      }
       await ctx.answerCallbackQuery({ text: 'Выберите причину' });
       const reasonRows = REJECT_REASON_BUTTONS.map((r) => [
         { text: r.label, callback_data: `rjr_${bookingId}_${r.code}` },
@@ -89,8 +129,6 @@ export async function handleBookingCallback(ctx: CallbackCtx, data: string): Pro
       const reason = reasonFromCode(rest.slice(37));
       console.log(`[CALLBACK] Reject booking notification: ${bookingId}`);
 
-      await ctx.answerCallbackQuery({ text: '⏳ Отклоняем...' });
-
       // Same guard as confirm: pending or confirmed bookings can be rejected;
       // cancelled / already rejected / completed ones are left untouched.
       const rejected = await transitionBookingStatus(
@@ -101,9 +139,15 @@ export async function handleBookingCallback(ctx: CallbackCtx, data: string): Pro
         reason
       );
       if (!rejected.ok) {
+        if (rejected.reason === 'wrong_status') {
+          await retireStale(ctx, rejected.currentStatus);
+          return true;
+        }
+        await ctx.answerCallbackQuery({ text: '⚠️ Не получилось отклонить' }).catch(() => {});
         await replyTransitionFailure(ctx, rejected, 'отклонить', bookingId);
         return true;
       }
+      await ctx.answerCallbackQuery({ text: '❌ Отклонено' }).catch(() => {});
 
       const delivered = await notifyClientBookingStatus(supabase, bookingId, 'rejected', reason);
       const note = await notDeliveredNote(supabase, bookingId, delivered);

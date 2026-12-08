@@ -10,6 +10,7 @@ import { format, parseISO } from 'date-fns';
 import { getServiceName, type ServiceType } from '@/config/pricing';
 import { toFullPhone } from '@/lib/phone';
 import { callTelegram } from '@/lib/bot-token';
+import { formatSlots, formatHours } from '@/lib/visit-slots';
 
 // Match the concrete admin-client type used by callers (createClient with
 // options) so it accepts their clients and resolves row types (not `never`).
@@ -93,9 +94,21 @@ interface BookingCreatedArgs {
   phone: string;
   petName: string;
   serviceType: ServiceType;
+  /** All services of the order (serviceType is the first one). */
+  serviceTypes?: ServiceType[];
+  /** Home visits: visit times and hours per day. */
+  visitSlots?: { start: string; end: string }[] | null;
+  hoursPerDay?: number | null;
   startDate: string;
   endDate: string;
   totalPrice: number;
+}
+
+/** "🏠 Визиты: 09:00-11:00, 17:00-19:00 (4 ч в день)" + newline, or ''. */
+export function visitsLine(slots: { start: string; end: string }[] | null | undefined, hoursPerDay: number | null | undefined): string {
+  if (!slots || slots.length === 0) return '';
+  const hours = hoursPerDay ? ` (${formatHours(Number(hoursPerDay))} ч в день)` : '';
+  return `🏠 Визиты: ${escapeHtml(formatSlots(slots))}${hours}\n`;
 }
 
 /** Confirm to the client that their request was received. */
@@ -107,8 +120,9 @@ export async function notifyClientBookingCreated(db: Db, a: BookingCreatedArgs):
     `🐕 <b>Заявка принята!</b>\n\n` +
     `Номер: <b>#${shortRef(a.bookingId)}</b>\n` +
     `🐾 Питомец: ${escapeHtml(a.petName)}\n` +
-    `🛎 Услуга: ${escapeHtml(getServiceName(a.serviceType))}\n` +
+    `🛎 Услуга: ${escapeHtml((a.serviceTypes?.length ? a.serviceTypes : [a.serviceType]).map(getServiceName).join(', '))}\n` +
     `📅 Даты: ${fmtDate(a.startDate)} - ${fmtDate(a.endDate)}\n` +
+    visitsLine(a.visitSlots, a.hoursPerDay) +
     `💰 Сумма: <b>${a.totalPrice} GEL</b>\n\n` +
     `Мы свяжемся с вами для подтверждения. Спасибо!`;
 
@@ -181,15 +195,15 @@ export async function mirrorToClientTopic(
   }
 }
 
-const STATUS_MESSAGES: Record<string, (ref: string, reason: string | null) => string> = {
-  confirmed: (ref) =>
-    `✅ <b>Бронирование подтверждено!</b>\n\nНомер: <b>#${ref}</b>\n\nЖдём вас! Если планы изменятся, отмените бронь в личном кабинете или напишите нам.`,
-  rejected: (ref, reason) =>
-    `❌ <b>Заявка отклонена</b>\n\nНомер: <b>#${ref}</b>\n` +
+const STATUS_MESSAGES: Record<string, (ref: string, reason: string | null, details: string) => string> = {
+  confirmed: (ref, _reason, details) =>
+    `✅ <b>Бронирование подтверждено!</b>\n\nНомер: <b>#${ref}</b>\n${details}\nЖдём вас! Если планы изменятся, отмените бронь в личном кабинете или напишите нам.`,
+  rejected: (ref, reason, details) =>
+    `❌ <b>Заявка отклонена</b>\n\nНомер: <b>#${ref}</b>\n${details}` +
     (reason ? `Причина: ${escapeHtml(reason)}\n` : '') +
     `\nНапишите нам, поможем подобрать другие даты или варианты.`,
-  cancelled: (ref, reason) =>
-    `🚫 <b>Бронирование отменено</b>\n\nНомер: <b>#${ref}</b>\n` +
+  cancelled: (ref, reason, details) =>
+    `🚫 <b>Бронирование отменено</b>\n\nНомер: <b>#${ref}</b>\n${details}` +
     (reason ? `Причина: ${escapeHtml(reason)}\n` : '') +
     `\nЕсли это ошибка, оформите новую бронь на сайте или напишите нам.`,
 };
@@ -248,12 +262,15 @@ export async function notifyClientBookingStatus(
   try {
     const { data: booking } = await db
       .from('bookings')
-      .select('id, user_id')
+      .select('id, user_id, start_date, end_date, visit_slots, hours_per_day')
       .eq('id', bookingId)
       .single();
     if (!booking?.user_id) return false;
 
-    const text = buildMessage(shortRef(bookingId), reason);
+    const details =
+      (booking.start_date ? `📅 Даты: ${fmtDate(booking.start_date as string)} - ${fmtDate(booking.end_date as string)}\n` : '') +
+      visitsLine(booking.visit_slots as { start: string; end: string }[] | null, booking.hours_per_day as number | null);
+    const text = buildMessage(shortRef(bookingId), reason, details);
     const chatId = await resolveClientTelegramId(db, booking.user_id as string);
     const delivered = chatId ? await sendTelegramDM(chatId, text) : false;
     // Copy into the client's topic in the admin group (history in one place).
@@ -262,5 +279,35 @@ export async function notifyClientBookingStatus(
   } catch (e) {
     console.error('[NOTIFY] notifyClientBookingStatus failed:', e);
     return false;
+  }
+}
+
+/**
+ * The admin notification of this booking (with ✅ / ❌ / 📞 buttons) is no
+ * longer actionable, e.g. the client cancelled on the site or an admin
+ * changed the status in /admin. Remove its buttons and reply under it with
+ * what happened, so nobody presses a dead button. Best-effort, never throws.
+ */
+export async function retireBookingButtons(db: Db, bookingId: string, note: string): Promise<void> {
+  try {
+    const group = adminGroupId();
+    if (!group) return;
+    const { data } = await db.from('bookings').select('telegram_message_id').eq('id', bookingId).maybeSingle();
+    const messageId = Number(data?.telegram_message_id);
+    if (!messageId) return;
+    await callTelegram('editMessageReplyMarkup', {
+      chat_id: group,
+      message_id: messageId,
+      reply_markup: { inline_keyboard: [] },
+    });
+    const res = await callTelegram('sendMessage', {
+      chat_id: group,
+      text: note,
+      reply_parameters: { message_id: messageId, allow_sending_without_reply: true },
+      disable_notification: true,
+    });
+    if (!res.ok) console.error('[NOTIFY] retireBookingButtons reply failed:', res.description);
+  } catch (e) {
+    console.error('[NOTIFY] retireBookingButtons failed:', e);
   }
 }
