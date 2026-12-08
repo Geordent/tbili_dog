@@ -9,6 +9,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
+import BlockedDatesPanel from '@/components/BlockedDatesPanel';
+import type { BlockedRange } from '@/lib/blocked-dates';
 import { ru } from 'date-fns/locale';
 import {
   format,
@@ -90,6 +92,7 @@ export default function BookingsCalendar() {
   const [month, setMonth] = useState<Date>(startOfMonth(today));
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [maxCapacity, setMaxCapacity] = useState(3);
+  const [blocked, setBlocked] = useState<BlockedRange[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
 
@@ -132,6 +135,7 @@ export default function BookingsCalendar() {
       if (res.ok) {
         setBookings(data.bookings || []);
         setMaxCapacity(data.maxCapacity || 3);
+        setBlocked(data.blocked || []);
       }
     } finally {
       setLoading(false);
@@ -191,6 +195,21 @@ export default function BookingsCalendar() {
     }
     return map;
   }, [bookings]);
+
+  // Days closed by an admin (day off, holiday) in the loaded month.
+  const closedDays = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of blocked) {
+      try {
+        for (const d of eachDayOfInterval({ start: parseISO(r.start_date), end: parseISO(r.end_date) })) {
+          set.add(fmt(d));
+        }
+      } catch {
+        continue;
+      }
+    }
+    return set;
+  }, [blocked]);
 
   // Bookings active on the selected day.
   const dayBookings = useMemo(() => {
@@ -354,21 +373,24 @@ export default function BookingsCalendar() {
             modifiers={{
               // "Ожидает" wins: any unconfirmed hold makes the day amber, even
               // when it fills capacity (it's not finalized yet).
+              // Closed days (grey) win over booking colors; the count badge still shows.
+              closed: (d) => closedDays.has(fmt(d)),
               pending: (d) => {
                 const i = dayInfo.get(fmt(d));
-                return !!i && i.hasPending;
+                return !!i && i.hasPending && !closedDays.has(fmt(d));
               },
               // Red "мест нет" only when full AND everything is confirmed.
               full: (d) => {
                 const i = dayInfo.get(fmt(d));
-                return !!i && !i.hasPending && i.count >= maxCapacity;
+                return !!i && !i.hasPending && i.count >= maxCapacity && !closedDays.has(fmt(d));
               },
               confirmed: (d) => {
                 const i = dayInfo.get(fmt(d));
-                return !!i && !i.hasPending && i.hasConfirmed && i.count < maxCapacity;
+                return !!i && !i.hasPending && i.hasConfirmed && i.count < maxCapacity && !closedDays.has(fmt(d));
               },
             }}
             modifiersClassNames={{
+              closed: 'bg-gray-300 text-gray-700 font-bold',
               full: 'bg-red-100 text-red-700 font-bold',
               pending: 'bg-amber-100 text-amber-800 font-bold',
               confirmed: 'bg-green-200 text-green-800 font-bold',
@@ -411,8 +433,16 @@ export default function BookingsCalendar() {
           <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-200" /> ожидает</span>
           <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-300" /> подтверждено</span>
           <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-red-200" /> мест нет</span>
+          <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-gray-400" /> закрыто</span>
           {maxCapacity > 1 && <span>цифра — собак в день (из {maxCapacity})</span>}
         </div>
+
+        <BlockedDatesPanel
+          blocked={blocked}
+          selectedDay={selectedDay}
+          today={todayStr}
+          onChanged={() => loadMonth(month)}
+        />
       </section>
 
       {/* Day panel */}

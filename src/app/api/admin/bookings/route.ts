@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
   }
 
   const db = adminDb();
-  const [{ data: bookings }, { data: settings }] = await Promise.all([
+  const [{ data: bookings }, { data: settings }, { data: blocked }] = await Promise.all([
     db
       .from('bookings')
       // overlap: starts on/before range end AND ends on/after range start
@@ -49,11 +49,19 @@ export async function GET(request: NextRequest) {
       .neq('status', 'rejected')
       .order('start_date', { ascending: true }),
     db.from('app_settings').select('max_capacity').eq('id', 1).maybeSingle(),
+    // Closed days (admin) overlapping the same range.
+    db
+      .from('blocked_dates')
+      .select('id, start_date, end_date, reason')
+      .lte('start_date', to)
+      .gte('end_date', from)
+      .order('start_date', { ascending: true }),
   ]);
 
   return NextResponse.json({
     bookings: bookings ?? [],
     maxCapacity: (settings?.max_capacity as number) ?? 3,
+    blocked: blocked ?? [],
   });
 }
 
@@ -167,10 +175,17 @@ export async function POST(request: NextRequest) {
 
   if (error || !booking) {
     const msg = (error?.message || '').toLowerCase();
-    const noSpots = msg.includes('not available') || msg.includes('заняты');
+    const closed = msg.includes('закрыт');
+    const noSpots = closed || msg.includes('not available') || msg.includes('заняты');
     console.error('[ADMIN BOOKINGS] booking error:', error);
     return NextResponse.json(
-      { error: noSpots ? 'На эти даты нет свободных мест' : 'Не удалось создать бронь' },
+      {
+        error: closed
+          ? 'На эти даты приём закрыт. Сначала откройте даты в календаре.'
+          : noSpots
+            ? 'На эти даты нет свободных мест'
+            : 'Не удалось создать бронь',
+      },
       { status: noSpots ? 409 : 500 }
     );
   }
