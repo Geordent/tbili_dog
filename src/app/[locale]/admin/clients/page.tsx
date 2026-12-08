@@ -5,7 +5,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import { setRequestLocale } from 'next-intl/server';
-import { Users, ArrowLeft } from 'lucide-react';
+import { Users, ArrowLeft, BookOpen } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import { getAdminContext } from '@/lib/admin';
 import ClientsTable, { type ClientRow, type ClientBooking } from '@/components/ClientsTable';
@@ -112,13 +112,22 @@ export default async function ClientsPage({ params }: PageProps) {
               </div>
               <span className="font-bold text-gray-900 text-lg">TbiliDog</span>
             </Link>
-            <Link
-              href="/admin"
-              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 hover:text-orange-600 transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Настройки</span>
-            </Link>
+            <div className="flex items-center gap-1">
+              <Link
+                href="/admin/help"
+                className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-orange-600 hover:text-orange-700 transition-colors"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Инструкция</span>
+              </Link>
+              <Link
+                href="/admin"
+                className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 hover:text-orange-600 transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Настройки</span>
+              </Link>
+            </div>
           </div>
         </div>
       </header>
