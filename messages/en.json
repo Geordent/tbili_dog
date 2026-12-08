@@ -244,5 +244,16 @@
     "button": "Message us on Telegram",
     "hint": "If you signed in with Google, just use “Sign in with Google” on the login page."
   },
-  "floatingTelegram": "Chat on Telegram"
+  "floatingTelegram": "Chat on Telegram",
+  "telegramNudge": {
+    "title": "Connect Telegram so you do not miss our reply",
+    "text": "We send booking confirmations, rejections and date changes via Telegram. Without it you will only see them on the website or when we call.",
+    "benefit1": "you get our answer right away",
+    "benefit2": "you can message us directly from Telegram",
+    "benefit3": "one tap, no phone number needed",
+    "button": "Connect Telegram",
+    "done": "I connected it, refresh",
+    "hint": "Our bot will open. Tap Start there, then come back and tap refresh.",
+    "error": "Could not open Telegram. Refresh the page and try again."
+  }
 }
