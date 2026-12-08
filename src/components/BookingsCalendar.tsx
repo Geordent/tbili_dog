@@ -174,9 +174,10 @@ export default function BookingsCalendar() {
     };
   }, [clientQuery, clientMode, chosen]);
 
-  // Per-day occupancy map: { 'yyyy-MM-dd': {count, hasPending, hasConfirmed} }
+  // Per-day map: { 'yyyy-MM-dd': {confirmed, pending} }. Only confirmed
+  // bookings take a place (migration 024); requests are shown separately.
   const dayInfo = useMemo(() => {
-    const map = new Map<string, { count: number; hasPending: boolean; hasConfirmed: boolean }>();
+    const map = new Map<string, { confirmed: number; pending: number }>();
     for (const b of bookings) {
       let days: Date[] = [];
       try {
@@ -186,10 +187,9 @@ export default function BookingsCalendar() {
       }
       for (const d of days) {
         const k = fmt(d);
-        const cur = map.get(k) || { count: 0, hasPending: false, hasConfirmed: false };
-        cur.count += 1;
-        if (b.status === 'pending') cur.hasPending = true;
-        else cur.hasConfirmed = true;
+        const cur = map.get(k) || { confirmed: 0, pending: 0 };
+        if (b.status === 'pending') cur.pending += 1;
+        else if (b.status === 'confirmed') cur.confirmed += 1;
         map.set(k, cur);
       }
     }
@@ -371,28 +371,22 @@ export default function BookingsCalendar() {
             locale={ru}
             showOutsideDays
             modifiers={{
-              // "Ожидает" wins: any unconfirmed hold makes the day amber, even
-              // when it fills capacity (it's not finalized yet).
-              // Closed days (grey) win over booking colors; the count badge still shows.
+              // Day color = places taken by CONFIRMED bookings only (requests
+              // do not take a place, migration 024). Requests get their own
+              // amber badge. Closed days (grey) win over booking colors.
               closed: (d) => closedDays.has(fmt(d)),
-              pending: (d) => {
-                const i = dayInfo.get(fmt(d));
-                return !!i && i.hasPending && !closedDays.has(fmt(d));
-              },
-              // Red "мест нет" only when full AND everything is confirmed.
               full: (d) => {
                 const i = dayInfo.get(fmt(d));
-                return !!i && !i.hasPending && i.count >= maxCapacity && !closedDays.has(fmt(d));
+                return !!i && i.confirmed >= maxCapacity && !closedDays.has(fmt(d));
               },
               confirmed: (d) => {
                 const i = dayInfo.get(fmt(d));
-                return !!i && !i.hasPending && i.hasConfirmed && i.count < maxCapacity && !closedDays.has(fmt(d));
+                return !!i && i.confirmed > 0 && i.confirmed < maxCapacity && !closedDays.has(fmt(d));
               },
             }}
             modifiersClassNames={{
               closed: 'bg-gray-300 text-gray-700 font-bold',
               full: 'bg-red-100 text-red-700 font-bold',
-              pending: 'bg-amber-100 text-amber-800 font-bold',
               confirmed: 'bg-green-200 text-green-800 font-bold',
             }}
             components={{
@@ -404,9 +398,17 @@ export default function BookingsCalendar() {
                 return (
                   <button {...rest} className={`${rest.className ?? ''} relative`}>
                     {day.date.getDate()}
-                    {maxCapacity > 1 && info && info.count > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold inline-flex items-center justify-center">
-                        {info.count}
+                    {maxCapacity > 1 && info && info.confirmed > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-green-600 text-white text-[10px] font-bold inline-flex items-center justify-center">
+                        {info.confirmed}
+                      </span>
+                    )}
+                    {info && info.pending > 0 && (
+                      <span
+                        title={`Заявок: ${info.pending}`}
+                        className="absolute -top-1 -left-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-amber-950 text-[10px] font-bold inline-flex items-center justify-center"
+                      >
+                        {info.pending}
                       </span>
                     )}
                   </button>
@@ -430,11 +432,13 @@ export default function BookingsCalendar() {
 
         {/* Legend */}
         <div className="flex flex-wrap gap-3 mt-3 text-xs text-gray-500">
-          <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-200" /> ожидает</span>
-          <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-300" /> подтверждено</span>
+          <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-300" /> есть подтверждённые</span>
           <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-red-200" /> мест нет</span>
           <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded bg-gray-400" /> закрыто</span>
-          {maxCapacity > 1 && <span>цифра — собак в день (из {maxCapacity})</span>}
+          <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-amber-400" /> заявки (место не занимают, пока не подтвердите)</span>
+          {maxCapacity > 1 && (
+            <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-green-600" /> подтверждено собак (из {maxCapacity})</span>
+          )}
         </div>
 
         <BlockedDatesPanel

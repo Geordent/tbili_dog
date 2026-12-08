@@ -879,7 +879,11 @@ const STATUS_LABELS_RU: Record<string, string> = {
 
 type TransitionResult =
   | { ok: true }
-  | { ok: false; reason: 'not_found' | 'wrong_status' | 'error'; currentStatus?: string };
+  | {
+      ok: false;
+      reason: 'not_found' | 'wrong_status' | 'no_spots' | 'closed' | 'error';
+      currentStatus?: string;
+    };
 
 /**
  * Atomically move a booking to `to` only while it is in one of `allowedFrom`.
@@ -903,6 +907,11 @@ async function transitionBookingStatus(
 
   if (error) {
     console.error('[CALLBACK] status transition failed:', error);
+    // Confirming re-checks capacity in the DB (migration 024): a request does
+    // not hold a place, so the days may have filled up or been closed since.
+    const msg = (error.message || '').toLowerCase();
+    if (msg.includes('закрыт')) return { ok: false, reason: 'closed' };
+    if (msg.includes('not available') || msg.includes('заняты')) return { ok: false, reason: 'no_spots' };
     return { ok: false, reason: 'error' };
   }
   if (updated && updated.length > 0) return { ok: true };
@@ -954,6 +963,10 @@ async function replyTransitionFailure(
   } else if (result.reason === 'wrong_status') {
     const label = STATUS_LABELS_RU[result.currentStatus ?? ''] ?? result.currentStatus ?? '?';
     text = `⚠️ Нельзя ${verb}: бронь уже «${label}». Обновите список броней.`;
+  } else if (result.reason === 'no_spots') {
+    text = `⚠️ Нельзя ${verb}: на эти даты уже нет свободных мест. Заявка осталась в ожидании, согласуйте с клиентом другие даты.`;
+  } else if (result.reason === 'closed') {
+    text = `⚠️ Нельзя ${verb}: на эти даты приём закрыт. Откройте даты в /admin/bookings или согласуйте с клиентом другие.`;
   } else {
     text = '❌ Ошибка базы данных, попробуйте ещё раз';
   }
