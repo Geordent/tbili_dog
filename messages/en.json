@@ -269,18 +269,17 @@
     "datesHint": "One day or a period: visits every day on the same schedule",
     "timeTitle": "Visit times",
     "timeHint": "Tap the start cell, then the end cell. 30-minute steps",
-    "morning": "Morning",
-    "day": "Day",
-    "evening": "Evening",
     "remove": "Remove visit",
     "perDay": "Per day: {hours} h",
     "minHours": "Minimum order: {hours} h per day",
-    "tooMany": "At most 4 visits per day",
+    "tooMany": "At most 2 visits per day",
     "pickStart": "Now tap the end cell of the visit",
     "onlyOne": "Boarding and pet sitting at your home cannot be booked together",
     "summary": "{hours} h per day × {days, plural, one {# day} other {# days}}",
     "noTime": "Choose the visit times",
     "overlap": "Visits must not overlap",
-    "done": "Done"
+    "done": "Done",
+    "firstHalf": "Morning (AM)",
+    "secondHalf": "Afternoon and evening (PM)"
   }
 }

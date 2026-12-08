@@ -41,6 +41,16 @@ describe('validateSlots', () => {
     expect(validateSlots([{ start: '06:00', end: '24:00' }])).toEqual({ ok: false, error: 'tooLong' });
   });
 
+  it('at most 2 visits a day (travel does not pay off)', () => {
+    expect(
+      validateSlots([
+        { start: '08:00', end: '09:00' },
+        { start: '13:00', end: '14:00' },
+        { start: '19:00', end: '20:00' },
+      ])
+    ).toEqual({ ok: false, error: 'tooMany' });
+  });
+
   it('touching visits are fine (no overlap)', () => {
     const r = validateSlots([
       { start: '08:00', end: '09:00' },

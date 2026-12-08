@@ -14,7 +14,7 @@ export interface VisitSlot {
 export const SLOT_STEP_MIN = 30;
 export const DAY_START_MIN = 6 * 60; // 06:00, earliest visit
 export const DAY_END_MIN = 24 * 60; // 24:00, latest end
-export const MAX_VISITS_PER_DAY = 4;
+export const MAX_VISITS_PER_DAY = 2; // more visits do not pay off (travel)
 export const MAX_HOURS_PER_DAY = 16;
 
 export function toMinutes(t: string): number | null {

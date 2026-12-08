@@ -2,15 +2,15 @@
 
 // ============================================
 // Visit times for "Присмотр у вас дома": a day timeline instead of a clock
-// (a 12-hour dial makes 8 am and 8 pm look the same). Three rows: morning
-// 06-12, day 12-18, evening 18-24; each cell is 30 minutes.
+// (a 12-hour dial makes 8 am and 8 pm look the same). Two halves of the day:
+// first 06-12, second 12-24 (two lines); each cell is 30 minutes.
 // Tap the start cell, then the end cell -> one visit. Visits are listed
 // below with a remove button; hours per day = sum of the visits.
 // ============================================
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Sunrise, Sun, Moon, X } from 'lucide-react';
+import { Sunrise, Moon, X } from 'lucide-react';
 import {
   type VisitSlot,
   MAX_VISITS_PER_DAY,
@@ -21,10 +21,11 @@ import {
   formatHours,
 } from '@/lib/visit-slots';
 
-const ROWS = [
-  { key: 'morning', from: 6 * 60, icon: Sunrise },
-  { key: 'day', from: 12 * 60, icon: Sun },
-  { key: 'evening', from: 18 * 60, icon: Moon },
+// Two halves of the day (like AM / PM). Each line = 6 hours = 12 cells; the
+// second half is two lines under one heading.
+const HALVES = [
+  { key: 'firstHalf', lines: [6 * 60], icon: Sunrise },
+  { key: 'secondHalf', lines: [12 * 60, 18 * 60], icon: Moon },
 ] as const;
 const CELLS_PER_ROW = 12; // 6 hours x 2
 
@@ -81,25 +82,27 @@ export default function VisitPlanner({
       <p className="text-xs text-gray-500 mb-3">{pendingStart === null ? t('timeHint') : t('pickStart')}</p>
 
       <div className="space-y-3">
-        {ROWS.map((row) => {
-          const Icon = row.icon;
+        {HALVES.map((half) => {
+          const Icon = half.icon;
           return (
-            <div key={row.key}>
+            <div key={half.key}>
               <div className="flex items-center gap-1.5 text-xs font-medium text-gray-600 mb-1">
                 <Icon className="w-3.5 h-3.5 text-orange-400" />
-                {t(row.key)}
+                {t(half.key)}
               </div>
+              {half.lines.map((from) => (
+              <div key={from} className="mb-1.5">
               {/* hour labels */}
               <div className="grid grid-cols-12 text-[10px] text-gray-400 mb-0.5">
                 {Array.from({ length: CELLS_PER_ROW }, (_, i) => (
                   <span key={i} className="leading-none">
-                    {i % 2 === 0 ? (row.from + i * SLOT_STEP_MIN) / 60 : ''}
+                    {i % 2 === 0 ? (from + i * SLOT_STEP_MIN) / 60 : ''}
                   </span>
                 ))}
               </div>
               <div className="grid grid-cols-12 gap-0.5">
                 {Array.from({ length: CELLS_PER_ROW }, (_, i) => {
-                  const m = row.from + i * SLOT_STEP_MIN;
+                  const m = from + i * SLOT_STEP_MIN;
                   const selected = inVisit(m);
                   const isStart = pendingStart === m;
                   return (
@@ -120,6 +123,8 @@ export default function VisitPlanner({
                   );
                 })}
               </div>
+              </div>
+              ))}
             </div>
           );
         })}
