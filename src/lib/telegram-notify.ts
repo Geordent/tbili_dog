@@ -108,7 +108,7 @@ export async function notifyClientBookingCreated(db: Db, a: BookingCreatedArgs):
     `Номер: <b>#${shortRef(a.bookingId)}</b>\n` +
     `🐾 Питомец: ${escapeHtml(a.petName)}\n` +
     `🛎 Услуга: ${escapeHtml(getServiceName(a.serviceType))}\n` +
-    `📅 Даты: ${fmtDate(a.startDate)} — ${fmtDate(a.endDate)}\n` +
+    `📅 Даты: ${fmtDate(a.startDate)} - ${fmtDate(a.endDate)}\n` +
     `💰 Сумма: <b>${a.totalPrice} GEL</b>\n\n` +
     `Мы свяжемся с вами для подтверждения. Спасибо!`;
 

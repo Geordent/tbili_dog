@@ -38,7 +38,7 @@ export const PRICING: PricingConfig = {
       id: 'hotel',
       name: 'Boarding',
       nameRu: 'Передержка',
-      description: 'Передержка с проживанием, 3 прогулки в день, питание',
+      description: 'Передержка с проживанием, 3 прогулки в день',
       pricePerDay: 50,
       minDays: 1,
       icon: 'Home',

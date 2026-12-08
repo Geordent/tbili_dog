@@ -579,7 +579,7 @@ export default function DashboardContent({
                               {booking.pet?.name || 'Pet'}
                             </h3>
                             <p className="text-sm text-gray-500">
-                              {format(new Date(booking.start_date), 'dd.MM.yyyy')} —{' '}
+                              {format(new Date(booking.start_date), 'dd.MM.yyyy')} -{' '}
                               {format(new Date(booking.end_date), 'dd.MM.yyyy')}
                             </p>
                             <p className="text-sm text-gray-500">
@@ -731,7 +731,7 @@ export default function DashboardContent({
                   <div>
                     <p className="text-sm text-gray-500">{t('booking.yourName')}</p>
                     <p className="font-medium text-gray-900">
-                      {profile?.full_name || '—'}
+                      {profile?.full_name || '-'}
                     </p>
                   </div>
                 </div>

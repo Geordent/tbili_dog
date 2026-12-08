@@ -78,7 +78,7 @@ export async function POST(
     const today = todayInTbilisi();
     if (booking.start_date <= today) {
       return NextResponse.json(
-        { error: 'Бронь уже началась — отмена возможна только через поддержку' },
+        { error: 'Бронь уже началась, отмена возможна только через поддержку' },
         { status: 409 }
       );
     }
@@ -101,7 +101,7 @@ export async function POST(
     }
     if (!cancelled || cancelled.length === 0) {
       return NextResponse.json(
-        { error: 'Статус брони изменился — обновите страницу' },
+        { error: 'Статус брони изменился. Обновите страницу' },
         { status: 409 }
       );
     }

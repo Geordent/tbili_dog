@@ -281,7 +281,7 @@ export default function AdminSettings({
                   onChange={() => setSettings((p) => ({ ...p, pricing_mode: 'fixed' }))}
                   className="w-4 h-4"
                 />
-                Фиксированная — на сайте показываются рассчитанные цены
+                Фиксированная: на сайте показываются рассчитанные цены
               </label>
               <label className="flex items-center gap-2">
                 <input
@@ -291,7 +291,7 @@ export default function AdminSettings({
                   onChange={() => setSettings((p) => ({ ...p, pricing_mode: 'on_request' }))}
                   className="w-4 h-4"
                 />
-                Договорная — цены скрыты, клиент оставляет заявку («цена по договорённости»)
+                Договорная: цены скрыты, клиент оставляет заявку («цена по договорённости»)
               </label>
             </div>
             <p className="text-xs text-gray-400 mt-2">
@@ -414,7 +414,7 @@ export default function AdminSettings({
                 className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-orange-300 outline-none"
               />
               <span className="block mt-1 text-xs text-gray-400">
-                Личный ник ситтера — кнопки «Написать в Telegram» на сайте ведут сюда. Не ставьте сюда бота.
+                Личный ник ситтера. Кнопки «Написать в Telegram» на сайте ведут сюда. Не ставьте сюда бота.
               </span>
             </label>
           </div>
@@ -436,7 +436,7 @@ export default function AdminSettings({
             }
             maxLength={ANNOUNCEMENT_MAX}
             rows={2}
-            placeholder="Напр.: Открыта запись на февраль — осталось 2 места 🐾"
+            placeholder="Напр.: Открыта запись на февраль, осталось 2 места 🐾"
             className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-orange-300 outline-none resize-none"
           />
           <div className="mt-1 text-right text-xs text-gray-400">
@@ -540,7 +540,7 @@ export default function AdminSettings({
         </div>
 
         <p className="text-xs text-gray-400 mt-6">
-          Изменения вступают в силу сразу. Цены применяются к новым бронированиям; вместимость — к проверке доступности.
+          Изменения вступают в силу сразу. Цены применяются к новым бронированиям; вместимость применяется к проверке доступности.
         </p>
       </div>
     </div>
