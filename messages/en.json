@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Dog Boarding in Tbilisi | TbiliDog",
-    "description": "Home-style dog boarding in Tbilisi, Georgia. No cages, 3 walks a day, daily photo reports, 24/7 care. We work directly, no middlemen. Book online.",
+    "description": "Home-style dog boarding in Tbilisi, Georgia. No cages, morning and evening walks, daily photo reports, 24/7 care. We work directly, no middlemen. Book online.",
     "keywords": "dog boarding Tbilisi, home dog boarding, pet sitting Tbilisi, pet sitter, dog sitter, dog daycare, Georgia",
     "ogTitle": "TbiliDog: Home Dog Boarding in Tbilisi",
     "ogDescription": "Pet boarding with a home atmosphere. Book a spot for your pet!"
@@ -81,7 +81,7 @@
   "services": {
     "hotel": {
       "name": "Boarding",
-      "description": "Full boarding with 3 walks per day"
+      "description": "Full boarding with morning and evening walks, plus a short midday potty walk if needed"
     },
     "daycare": {
       "name": "Day Care",
@@ -124,7 +124,7 @@
     },
     "natureWalks": {
       "title": "Walks in the Parks",
-      "description": "Walks every morning and evening, at least an hour in scenic parks, longer for active dogs. A midday walk if needed. Always on a leash; off-leash running only in fenced dog areas."
+      "description": "Walks every morning and evening, at least an hour in scenic parks, longer for active dogs. A short midday potty walk if needed. Always on a leash; off-leash running only in fenced dog areas."
     },
     "dailyPhotos": {
       "title": "Daily Photos",
@@ -152,7 +152,7 @@
     "subtitle": "What our guests' owners say"
   },
   "footer": {
-    "description": "TbiliDog: home-style dog boarding in Tbilisi. No cages, 3 walks a day and daily photo updates. We work directly, with no middlemen, so fair prices and an individual approach to every pet.",
+    "description": "TbiliDog: home-style dog boarding in Tbilisi. No cages, morning and evening walks and daily photo updates. We work directly, with no middlemen, so fair prices and an individual approach to every pet.",
     "contacts": "Contacts",
     "hours": "Working hours",
     "checkInHours": "Check-in: 10:00 - 20:00",

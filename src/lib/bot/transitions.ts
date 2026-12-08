@@ -1,5 +1,7 @@
 // Telegram bot: booking status transitions from buttons. Moved out of the route as is.
-import { getSupabaseAdmin } from './shared';
+import { format, parseISO } from 'date-fns';
+import { closedDaysOf, compactDays, fullDaysOf } from '@/lib/full-days';
+import { ADMIN_GROUP_ID, getSupabaseAdmin } from './shared';
 
 // ============================================
 // BOOKING STATUS TRANSITIONS FROM TELEGRAM BUTTONS
@@ -84,27 +86,100 @@ export async function notDeliveredNote(
   return `\n\n⚠️ Клиент НЕ получил уведомление (Telegram не привязан). Свяжитесь сами${contact ? `: ${contact}` : ''}`;
 }
 
+function esc(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function ddmm(d: string): string {
+  try {
+    return format(parseISO(d), 'dd.MM.yyyy');
+  } catch {
+    return d;
+  }
+}
+
+/**
+ * "Which request and how to reach the client" block (HTML): reference,
+ * client, dog, dates, tappable phone, Telegram username and a link to the
+ * client's topic in the forum group. Several requests can fail at once, so
+ * the bare "no places" text was not enough to know whom to call.
+ */
+export async function bookingContactBlock(
+  bookingId: string
+): Promise<{ html: string; start: string; end: string } | null> {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data: b } = await supabase
+      .from('bookings')
+      .select('id, start_date, end_date, user_id, profiles:user_id (full_name, phone, telegram_username), pets:pet_id (name)')
+      .eq('id', bookingId)
+      .maybeSingle();
+    if (!b) return null;
+    const p = b.profiles as unknown as { full_name?: string; phone?: string; telegram_username?: string } | null;
+    const pet = b.pets as unknown as { name?: string } | null;
+    const lines = [
+      `<b>#${bookingId.slice(0, 8).toUpperCase()}</b> · ${esc(p?.full_name || 'Клиент')}`,
+      `🐾 ${esc(pet?.name || 'питомец')} · 📅 ${ddmm(b.start_date as string)} - ${ddmm(b.end_date as string)}`,
+    ];
+    const contacts: string[] = [];
+    if (p?.phone) contacts.push(`📱 <a href="tel:${esc(p.phone.replace(/\s/g, ''))}">${esc(p.phone)}</a>`);
+    const tg = (p?.telegram_username || '').replace(/^@/, '');
+    if (tg) contacts.push(`✈️ <a href="https://t.me/${esc(tg)}">@${esc(tg)}</a>`);
+    const { data: thread } = await supabase
+      .from('telegram_threads')
+      .select('thread_id')
+      .eq('profile_id', b.user_id as string)
+      .limit(1)
+      .maybeSingle();
+    const groupPart = String(ADMIN_GROUP_ID).replace(/^-100/, '');
+    if (thread?.thread_id && groupPart && groupPart !== 'NaN') {
+      contacts.push(`💬 <a href="https://t.me/c/${groupPart}/${thread.thread_id}">топик клиента</a>`);
+    }
+    lines.push(contacts.length ? contacts.join(' · ') : 'Контактов нет, кроме заявки');
+    return { html: lines.join('\n'), start: b.start_date as string, end: b.end_date as string };
+  } catch (e) {
+    console.error('[CALLBACK] contact block failed:', e);
+    return null;
+  }
+}
+
 export async function replyTransitionFailure(
   ctx: {
-    reply: (text: string, other?: { message_thread_id?: number }) => Promise<unknown>;
+    reply: (
+      text: string,
+      other?: { message_thread_id?: number; parse_mode?: 'HTML'; link_preview_options?: { is_disabled: boolean } }
+    ) => Promise<unknown>;
     callbackQuery: { message?: { message_thread_id?: number } };
   },
   result: Extract<TransitionResult, { ok: false }>,
-  verb: string
+  verb: string,
+  bookingId?: string
 ): Promise<void> {
   const threadId = ctx.callbackQuery.message?.message_thread_id;
-  let text: string;
   if (result.reason === 'not_found') {
-    text = '❌ Заказ не найден';
-  } else if (result.reason === 'wrong_status') {
-    const label = STATUS_LABELS_RU[result.currentStatus ?? ''] ?? result.currentStatus ?? '?';
-    text = `⚠️ Нельзя ${verb}: бронь уже «${label}». Обновите список броней.`;
-  } else if (result.reason === 'no_spots') {
-    text = `⚠️ Нельзя ${verb}: на эти даты уже нет свободных мест. Заявка осталась в ожидании, согласуйте с клиентом другие даты.`;
-  } else if (result.reason === 'closed') {
-    text = `⚠️ Нельзя ${verb}: на эти даты приём закрыт. Откройте даты в /admin/bookings или согласуйте с клиентом другие.`;
-  } else {
-    text = '❌ Ошибка базы данных, попробуйте ещё раз';
+    await ctx.reply('❌ Заказ не найден', { message_thread_id: threadId });
+    return;
   }
-  await ctx.reply(text, { message_thread_id: threadId });
+  if (result.reason === 'error') {
+    await ctx.reply('❌ Ошибка базы данных, попробуйте ещё раз', { message_thread_id: threadId });
+    return;
+  }
+
+  const info = bookingId ? await bookingContactBlock(bookingId) : null;
+  let head: string;
+  let advice = '';
+  if (result.reason === 'wrong_status') {
+    const label = STATUS_LABELS_RU[result.currentStatus ?? ''] ?? result.currentStatus ?? '?';
+    head = `⚠️ Нельзя ${verb}: бронь уже «${esc(label)}». Обновите список броней.`;
+  } else if (result.reason === 'no_spots') {
+    const full = info ? await fullDaysOf(getSupabaseAdmin(), info.start, info.end) : [];
+    head = `⚠️ Нельзя ${verb}: на эти даты уже нет свободных мест` + (full.length ? ` (заняты ${compactDays(full)})` : '') + '.';
+    advice = 'Заявка осталась в ожидании. Свяжитесь с клиентом и предложите другие даты или отклоните заявку.';
+  } else {
+    const closed = info ? await closedDaysOf(getSupabaseAdmin(), info.start, info.end) : [];
+    head = `⚠️ Нельзя ${verb}: на эти даты приём закрыт` + (closed.length ? ` (${compactDays(closed)})` : '') + '.';
+    advice = 'Откройте даты в /admin/bookings или свяжитесь с клиентом и предложите другие.';
+  }
+  const text = [head, info?.html, advice].filter(Boolean).join('\n\n');
+  await ctx.reply(text, { message_thread_id: threadId, parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
 }

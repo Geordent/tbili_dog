@@ -379,7 +379,7 @@ export async function handleAdminMenuCallback(ctx: CallbackCtx, data: string): P
 
       const confirmed = await transitionBookingStatus(supabase, bookingId, ['pending'], 'confirmed');
       if (!confirmed.ok) {
-        await replyTransitionFailure(ctx, confirmed, 'подтвердить');
+        await replyTransitionFailure(ctx, confirmed, 'подтвердить', bookingId);
         return true;
       }
 
@@ -415,7 +415,7 @@ export async function handleAdminMenuCallback(ctx: CallbackCtx, data: string): P
         'cancelled'
       );
       if (!cancelled.ok) {
-        await replyTransitionFailure(ctx, cancelled, 'отменить');
+        await replyTransitionFailure(ctx, cancelled, 'отменить', bookingId);
         return true;
       }
 

@@ -84,6 +84,43 @@ export function compactDays(days: string[]): string {
   return parts.join(', ');
 }
 
+/** Days in [start, end] that are already full with confirmed bookings (or [] on error). */
+export async function fullDaysOf(db: SupabaseClient, start: string, end: string): Promise<string[]> {
+  try {
+    const { data: settings } = await db.from('app_settings').select('max_capacity').eq('id', 1).maybeSingle();
+    const capacity = Number(settings?.max_capacity) || 3;
+    const { data: confirmed } = await db
+      .from('bookings')
+      .select('id, pet_id, start_date, end_date')
+      .eq('status', 'confirmed')
+      .lte('start_date', end)
+      .gte('end_date', start);
+    return fullDaysAndWaiting({ start, end }, (confirmed ?? []) as RangeRow[], [], capacity).fullDays;
+  } catch {
+    return [];
+  }
+}
+
+/** Days in [start, end] closed by an admin (blocked_dates), or [] on error. */
+export async function closedDaysOf(db: SupabaseClient, start: string, end: string): Promise<string[]> {
+  try {
+    const { data } = await db
+      .from('blocked_dates')
+      .select('start_date, end_date')
+      .lte('start_date', end)
+      .gte('end_date', start);
+    const set = new Set<string>();
+    for (const r of data ?? []) {
+      for (const d of eachDay(r.start_date as string, r.end_date as string)) {
+        if (d >= start && d <= end) set.add(d);
+      }
+    }
+    return [...set].sort();
+  } catch {
+    return [];
+  }
+}
+
 /**
  * For a just-confirmed booking: if some of its days are now full and requests
  * are still waiting on them, tell the admins in Telegram. Best-effort, never
