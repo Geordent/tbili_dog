@@ -35,6 +35,7 @@ import {
   Settings,
 } from 'lucide-react';
 import Image from 'next/image';
+import TelegramConnectNudge from '@/components/TelegramConnectNudge';
 import type { User as AuthUser } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/types';
 
@@ -483,6 +484,14 @@ export default function DashboardContent({
             {t('dashboard.welcome', { name: profile?.full_name || '' })}
           </h1>
         </div>
+
+        {/* Until Telegram is linked, booking answers cannot reach the client:
+            ask for it prominently on every tab. */}
+        {!profile?.telegram_user_id && (
+          <div className="mb-8">
+            <TelegramConnectNudge onLinked={() => router.refresh()} />
+          </div>
+        )}
 
         {/* Tabs */}
         <div className="flex gap-1 mb-8 overflow-x-auto pb-2 border-b border-gray-200">

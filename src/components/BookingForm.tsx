@@ -42,6 +42,7 @@ import { bookingFormSchema, type BookingFormData } from '@/lib/validations';
 import type { ServiceRow } from '@/lib/settings';
 import type { Locale } from '@/i18n/config';
 import { Link } from '@/i18n/routing';
+import TelegramConnectNudge from '@/components/TelegramConnectNudge';
 
 // ============================================
 // TYPES
@@ -53,6 +54,7 @@ interface UserProfile {
   id: string;
   full_name: string;
   phone: string;
+  telegram_user_id?: number | null;
 }
 
 interface UserPet {
@@ -491,6 +493,12 @@ export default function BookingForm({
             {formatPrice(priceCalculation?.total || 0)}
           </p>
         </div>
+        {/* The answer to this request goes to Telegram: ask to link it now. */}
+        {isLoggedIn && !userProfile?.telegram_user_id && (
+          <div className="mb-6 text-left max-w-md mx-auto">
+            <TelegramConnectNudge variant="compact" />
+          </div>
+        )}
         <button
           onClick={handleReset}
           className="text-primary-500 hover:text-primary-600 font-medium transition-colors"
