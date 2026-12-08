@@ -15,7 +15,9 @@ import {
   PawPrint,
   Calendar,
   ShieldCheck,
+  CalendarDays,
 } from 'lucide-react';
+import { Link } from '@/i18n/routing';
 import ClientAccessPanel from './ClientAccessPanel';
 
 export interface ClientPet {
@@ -240,23 +242,44 @@ export default function ClientsTable({
                         <p className="text-sm text-gray-400">Броней нет</p>
                       ) : (
                         <ul className="space-y-2">
-                          {c.bookings.map((b) => (
-                            <li
-                              key={b.id}
-                              className="flex flex-wrap items-center justify-between gap-2 text-sm border border-gray-100 rounded-lg px-3 py-2"
-                            >
-                              <span className="text-gray-700">
-                                {fmtDate(b.startDate)} - {fmtDate(b.endDate)}
-                              </span>
-                              <span className="text-gray-500">
-                                {SERVICE_LABELS[b.service] || b.service}
-                              </span>
-                              <span className="text-gray-500">
-                                {STATUS_LABELS[b.status] || b.status}
-                              </span>
-                              <span className="font-medium text-gray-800">{b.total} GEL</span>
-                            </li>
-                          ))}
+                          {c.bookings.map((b) => {
+                            const row = (
+                              <>
+                                <span className="text-gray-700">
+                                  {fmtDate(b.startDate)} - {fmtDate(b.endDate)}
+                                </span>
+                                <span className="text-gray-500">
+                                  {SERVICE_LABELS[b.service] || b.service}
+                                </span>
+                                <span className="text-gray-500">
+                                  {STATUS_LABELS[b.status] || b.status}
+                                </span>
+                                <span className="font-medium text-gray-800">{b.total} GEL</span>
+                              </>
+                            );
+                            // The calendar lists pending / confirmed / completed
+                            // bookings only, so cancelled and rejected ones stay
+                            // plain rows.
+                            const inCalendar = ['pending', 'confirmed', 'completed'].includes(b.status);
+                            return (
+                              <li key={b.id}>
+                                {inCalendar ? (
+                                  <Link
+                                    href={`/admin/bookings?date=${b.startDate}&booking=${b.id}`}
+                                    title="Открыть в календаре"
+                                    className="flex flex-wrap items-center justify-between gap-2 text-sm border border-gray-100 rounded-lg px-3 py-2 hover:border-orange-300 hover:bg-orange-50/50 transition-colors"
+                                  >
+                                    {row}
+                                    <CalendarDays className="w-4 h-4 text-orange-500" />
+                                  </Link>
+                                ) : (
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm border border-gray-100 rounded-lg px-3 py-2">
+                                    {row}
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
                         </ul>
                       )}
                     </div>
