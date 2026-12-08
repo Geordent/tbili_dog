@@ -5,7 +5,7 @@
 
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -332,6 +332,9 @@ export default function BookingForm({
     setValue('paymentMethod', payment);
   };
 
+  // Honeypot (anti-spam): hidden from people, simple bots fill it in.
+  const honeypotRef = useRef<HTMLInputElement>(null);
+
   const onSubmit = async (data: BookingFormData) => {
     // Guard against double submission (rapid clicks / Enter spam)
     if (status === 'loading') return;
@@ -362,6 +365,7 @@ export default function BookingForm({
           startDate: format(dateRange.from, 'yyyy-MM-dd'),
           endDate: format(dateRange.to, 'yyyy-MM-dd'),
           totalPrice: priceCalculation?.total || 0,
+          website: honeypotRef.current?.value ?? '',
         }),
       });
 
@@ -503,6 +507,13 @@ export default function BookingForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="w-full">
+      {/* Anti-spam honeypot: off-screen, skipped by keyboard and screen readers. */}
+      <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', top: 'auto', width: 1, height: 1, overflow: 'hidden' }}>
+        <label>
+          Website
+          <input ref={honeypotRef} type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+        </label>
+      </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
         {/* ============================================ */}
         {/* LEFT COLUMN: CALENDAR */}

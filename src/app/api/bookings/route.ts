@@ -16,6 +16,14 @@ import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 import { alertAdmin } from '@/lib/alert';
 import { callTelegram } from '@/lib/bot-token';
+import {
+  fakeRef,
+  findOpenDuplicate,
+  isBotRequest,
+  isHoneypotFilled,
+  LIMIT_MESSAGES,
+  registerSubmission,
+} from '@/lib/form-guard';
 
 // ============================================
 // RATE LIMITING (public endpoint - keyed by client IP)
@@ -305,6 +313,16 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
 
+    // Anti-spam (src/lib/form-guard.ts): honeypot -> fake success, BotID -> 403.
+    if (isHoneypotFilled(body)) {
+      console.warn('[BOOKING] honeypot filled, dropped');
+      const ref = fakeRef();
+      return NextResponse.json({ success: true, bookingId: ref, bookingRef: ref, telegramSent: true });
+    }
+    if (await isBotRequest()) {
+      return NextResponse.json({ error: 'Запрос отклонён. Обновите страницу и попробуйте ещё раз.' }, { status: 403 });
+    }
+
     // Validate with Zod
     const validationResult = bookingFormSchema.safeParse(body);
     if (!validationResult.success) {
@@ -373,6 +391,12 @@ export async function POST(request: NextRequest) {
       : quoteOrder(selectedServices, data.startDate, data.endDate, pricingConfig, pricePeriods).total;
 
     const supabaseAdmin = getAdminClient();
+
+    // Database-side limit per phone and per IP (migration 025).
+    const limit = await registerSubmission(supabaseAdmin, 'booking', clientIp, data.phone);
+    if (limit !== 'ok') {
+      return NextResponse.json({ error: LIMIT_MESSAGES[limit] }, { status: 429 });
+    }
 
     // Pending requests do not hold capacity (migration 024): only confirmed
     // bookings count, so there are no stale holds to release here. The daily
@@ -512,6 +536,19 @@ export async function POST(request: NextRequest) {
       }
 
       petId = newPet.id;
+    }
+
+    // Same request sent again (double click, resend): answer with the
+    // existing one instead of a second record and a second Telegram message.
+    const duplicate = await findOpenDuplicate(supabaseAdmin, profileId, petId, data.startDate, data.endDate);
+    if (duplicate) {
+      return NextResponse.json({
+        success: true,
+        bookingId: duplicate,
+        bookingRef: duplicate.slice(0, 8).toUpperCase(),
+        telegramSent: true,
+        duplicate: true,
+      });
     }
 
     // ============================================

@@ -61,6 +61,7 @@ export const config = {
     // - Auth callback (OAuth)
     // - _next (Next.js internals)
     // - Static files with extensions
-    '/((?!api|auth/callback|_next|.*\\..*).*)',
+    // - Vercel BotID proxy path (rewritten to Vercel in next.config.ts)
+    '/((?!api|auth/callback|_next|149e9513-01fa-4fb0-aad4-566afd725d1b|.*\\..*).*)',
   ],
 };
