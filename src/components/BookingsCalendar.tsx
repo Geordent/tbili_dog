@@ -48,6 +48,17 @@ interface Booking {
   profiles: { full_name: string; phone: string; telegram_username: string | null } | null;
   pets: { name: string; breed: string | null } | null;
   pet_id?: string;
+  service_types?: string[] | null;
+  visit_slots?: { start: string; end: string }[] | null;
+  hours_per_day?: number | null;
+}
+
+/** Only boarding takes a place (migration 026); home visits / grooming do not. */
+function takesPlace(b: Pick<Booking, 'service_type' | 'service_types'>): boolean {
+  return b.service_type === 'hotel' || (b.service_types ?? []).includes('hotel');
+}
+function isHomeVisit(b: Pick<Booking, 'service_type' | 'service_types'>): boolean {
+  return b.service_type === 'daycare' || (b.service_types ?? []).includes('daycare');
 }
 
 interface ClientResult {
@@ -60,7 +71,7 @@ interface ClientResult {
 
 const SERVICE_LABELS: Record<string, string> = {
   hotel: 'Передержка',
-  daycare: 'Дневной присмотр',
+  daycare: 'Присмотр у вас дома',
   grooming: 'Груминг',
 };
 const STATUS_LABELS: Record<string, string> = {
@@ -210,6 +221,7 @@ export default function BookingsCalendar() {
     // how the database counts places; pending = number of open requests.
     const pets = new Map<string, Set<string>>();
     const pending = new Map<string, number>();
+    const visits = new Map<string, number>();
     for (const b of bookings) {
       let days: Date[] = [];
       try {
@@ -219,17 +231,23 @@ export default function BookingsCalendar() {
       }
       for (const d of days) {
         const k = fmt(d);
+        // Home visits: own counter (🏠), never part of the places.
+        if (isHomeVisit(b) && !takesPlace(b)) {
+          if (b.status !== 'cancelled' && b.status !== 'rejected') visits.set(k, (visits.get(k) ?? 0) + 1);
+          if (b.status === 'pending') pending.set(k, (pending.get(k) ?? 0) + 1);
+          continue;
+        }
         if (b.status === 'pending') {
-          pending.set(k, (pending.get(k) ?? 0) + 1);
-        } else if (b.status === 'confirmed' || b.status === 'completed') {
+          if (takesPlace(b)) pending.set(k, (pending.get(k) ?? 0) + 1);
+        } else if ((b.status === 'confirmed' || b.status === 'completed') && takesPlace(b)) {
           if (!pets.has(k)) pets.set(k, new Set());
           pets.get(k)!.add(b.pet_id ?? b.id);
         }
       }
     }
-    const map = new Map<string, { confirmed: number; pending: number }>();
-    for (const k of new Set([...pets.keys(), ...pending.keys()])) {
-      map.set(k, { confirmed: pets.get(k)?.size ?? 0, pending: pending.get(k) ?? 0 });
+    const map = new Map<string, { confirmed: number; pending: number; visits: number }>();
+    for (const k of new Set([...pets.keys(), ...pending.keys(), ...visits.keys()])) {
+      map.set(k, { confirmed: pets.get(k)?.size ?? 0, pending: pending.get(k) ?? 0, visits: visits.get(k) ?? 0 });
     }
     return map;
   }, [bookings]);
@@ -241,11 +259,13 @@ export default function BookingsCalendar() {
     const i = dayInfo.get(k);
     const c = i?.confirmed ?? 0;
     const p = i?.pending ?? 0;
+    const v = i?.visits ?? 0;
     const free = Math.max(0, maxCapacity - c);
     return [
-      `Подтверждено: ${c} из ${maxCapacity}`,
+      `Передержка: подтверждено ${c} из ${maxCapacity}`,
       free > 0 ? `свободно мест: ${free}` : 'мест нет',
       p > 0 ? `заявок ждут ответа: ${p}` : '',
+      v > 0 ? `визитов на дому: ${v}` : '',
     ].filter(Boolean).join(', ');
   };
 
@@ -472,7 +492,7 @@ export default function BookingsCalendar() {
                     <span className="leading-none">{day.date.getDate()}</span>
                     {/* Under the date: confirmed dogs of capacity ("2/3") and
                         requests waiting for an answer (amber). */}
-                    {info && (info.confirmed > 0 || info.pending > 0) && (
+                    {info && (info.confirmed > 0 || info.pending > 0 || info.visits > 0) && (
                       <span className="flex gap-0.5 leading-none">
                         {info.confirmed > 0 && (
                           <span className={`px-1 rounded-full text-white text-[9px] font-bold ${isFull ? 'bg-red-600' : 'bg-green-600'}`}>
@@ -482,6 +502,12 @@ export default function BookingsCalendar() {
                         {info.pending > 0 && (
                           <span className="px-1 rounded-full bg-amber-400 text-amber-950 text-[9px] font-bold">
                             {info.pending}
+                          </span>
+                        )}
+                        {/* Home visits: separate counter, they take no place. */}
+                        {info.visits > 0 && (
+                          <span className="px-1 rounded-full bg-sky-500 text-white text-[9px] font-bold">
+                            🏠{info.visits}
                           </span>
                         )}
                       </span>
@@ -521,6 +547,10 @@ export default function BookingsCalendar() {
             <span className="inline-flex items-center gap-1">
               <span className="px-1.5 rounded-full bg-amber-400 text-amber-950 font-bold text-[10px]">1</span>
               заявок ждут ответа (место не занимают)
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="px-1 rounded-full bg-sky-500 text-white font-bold text-[10px]">🏠1</span>
+              визиты к клиенту домой (места не занимают)
             </span>
           </div>
           <p className="text-gray-400">Наведите на день, чтобы увидеть подробности.</p>
@@ -700,7 +730,7 @@ export default function BookingsCalendar() {
                   <select className="input" value={form.serviceType}
                     onChange={(e) => setForm((f) => ({ ...f, serviceType: e.target.value as ServiceType }))}>
                     <option value="hotel">Передержка</option>
-                    <option value="daycare">Дневной присмотр</option>
+                    <option value="daycare">Присмотр у вас дома</option>
                     <option value="grooming">Груминг</option>
                   </select>
                   <input className="input" placeholder="Сумма (GEL)" inputMode="numeric" value={form.totalPrice}
@@ -750,8 +780,17 @@ export default function BookingsCalendar() {
                         <span className="inline-flex items-center gap-1"><PawPrint className="w-3 h-3" />{b.pets?.name || '-'}{b.pets?.breed ? ` · ${b.pets.breed}` : ''}</span>
                       </div>
                       <p className="text-xs text-gray-500 mt-1">
-                        {format(parseISO(b.start_date), 'dd.MM.yyyy')} - {format(parseISO(b.end_date), 'dd.MM.yyyy')} · {SERVICE_LABELS[b.service_type] || b.service_type}
+                        {format(parseISO(b.start_date), 'dd.MM.yyyy')} - {format(parseISO(b.end_date), 'dd.MM.yyyy')} ·{' '}
+                        {(b.service_types && b.service_types.length > 0 ? b.service_types : [b.service_type])
+                          .map((s) => SERVICE_LABELS[s as ServiceType] || s)
+                          .join(', ')}
                       </p>
+                      {b.visit_slots && b.visit_slots.length > 0 && (
+                        <p className="text-xs text-sky-700 mt-1">
+                          🏠 Визиты: {b.visit_slots.map((v) => `${v.start}-${v.end}`).join(', ')}
+                          {b.hours_per_day ? ` (${String(b.hours_per_day).replace('.', ',')} ч/день)` : ''}
+                        </p>
+                      )}
                       {b.notes && <p className="text-xs text-gray-400 mt-1">💬 {b.notes}</p>}
 
                       {/* Actions */}

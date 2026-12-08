@@ -7,6 +7,7 @@
 import { useRef, useState } from 'react';
 import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users, CalendarDays, Star, BookOpen } from 'lucide-react';
 import { Link } from '@/i18n/routing';
+import { PRICING, type PriceUnit } from '@/config/pricing';
 import PricePeriodsAdmin from '@/components/PricePeriodsAdmin';
 import BotTokenAdmin from '@/components/BotTokenAdmin';
 import type { AdminPricePeriod } from '@/lib/price-periods-admin';
@@ -21,6 +22,8 @@ interface ServiceRow {
   sort_order: number;
   price_on_request: boolean;
   price_from: boolean;
+  /** Home visits: minimum length of one visit, minutes (migration 026). */
+  min_visit_minutes?: number;
 }
 
 interface SettingsRow {
@@ -35,9 +38,16 @@ interface SettingsRow {
   announcement: string | null;
 }
 
+// What the price is for, by service unit (src/config/pricing.ts).
+const PRICE_LABELS: Record<PriceUnit, string> = {
+  day: 'Цена/день (GEL)',
+  hour: 'Цена/час (GEL)',
+  once: 'Цена за раз (GEL)',
+};
+
 const SERVICE_LABELS: Record<ServiceId, string> = {
   hotel: 'Передержка',
-  daycare: 'Дневной присмотр',
+  daycare: 'Присмотр у вас дома',
   grooming: 'Груминг',
 };
 
@@ -76,6 +86,7 @@ export default function AdminSettings({
       min_days: Number(s.min_days),
       price_on_request: Boolean(s.price_on_request),
       price_from: Boolean(s.price_from),
+      min_visit_minutes: Number(s.min_visit_minutes) || 60,
     }))
   );
   const announcementRef = useRef<HTMLTextAreaElement>(null);
@@ -179,6 +190,7 @@ export default function AdminSettings({
             active: s.active,
             price_on_request: s.price_on_request,
             price_from: s.price_from,
+            ...(PRICING.services[s.id]?.unit === 'hour' ? { min_visit_minutes: s.min_visit_minutes ?? 60 } : {}),
           })),
           settings: {
             week_discount: settings.week_discount,
@@ -333,13 +345,33 @@ export default function AdminSettings({
               <div key={s.id} className="flex flex-wrap items-center gap-4 border-b border-gray-100 pb-4 last:border-0 last:pb-0">
                 <div className="w-40 font-medium text-gray-800">{SERVICE_LABELS[s.id]}</div>
                 <label className="flex items-center gap-2 text-sm text-gray-600">
-                  Цена/день (GEL)
+                  {PRICE_LABELS[PRICING.services[s.id]?.unit ?? 'day']}
                   {numberField(s.price_per_day, (v) => updateService(s.id, { price_per_day: v }), { min: 0 })}
                 </label>
-                <label className="flex items-center gap-2 text-sm text-gray-600">
-                  Мин. дней
-                  {numberField(s.min_days, (v) => updateService(s.id, { min_days: v }), { min: 1 })}
-                </label>
+                {/* Grooming is priced once: no minimum. Home visits: min hours per day. */}
+                {PRICING.services[s.id]?.unit !== 'once' && (
+                  <label className="flex items-center gap-2 text-sm text-gray-600">
+                    {PRICING.services[s.id]?.unit === 'hour' ? 'Мин. часов в день' : 'Мин. дней'}
+                    {numberField(s.min_days, (v) => updateService(s.id, { min_days: v }), { min: 1 })}
+                  </label>
+                )}
+                {/* Home visits: minimum length of one visit (30-minute steps). */}
+                {PRICING.services[s.id]?.unit === 'hour' && (
+                  <label className="flex items-center gap-2 text-sm text-gray-600">
+                    Мин. визит
+                    <select
+                      value={s.min_visit_minutes ?? 60}
+                      onChange={(e) => updateService(s.id, { min_visit_minutes: Number(e.target.value) })}
+                      className="px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-orange-300 outline-none bg-white"
+                    >
+                      {[30, 60, 90, 120, 150, 180, 240].map((m) => (
+                        <option key={m} value={m}>
+                          {String(m / 60).replace('.', ',')} ч
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label className="flex items-center gap-2 text-sm text-gray-600">
                   <input
                     type="checkbox"

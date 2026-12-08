@@ -19,15 +19,33 @@ const p = (o: Partial<PricePeriod>): PricePeriod => ({
 });
 
 describe('quoteService', () => {
-  it('without periods equals the legacy calculation', () => {
+  it('boarding without periods equals the legacy per-day calculation', () => {
     for (const days of [1, 3, 6, 7, 10, 30]) {
       const end = new Date(Date.UTC(2031, 4, 1 + days - 1)).toISOString().slice(0, 10);
-      for (const s of ['hotel', 'daycare', 'grooming'] as const) {
-        expect(quoteService(s, '2031-05-01', end, PRICING).total).toBe(
-          calculateTotalPrice(s, days, 1, PRICING).total
-        );
-      }
+      expect(quoteService('hotel', '2031-05-01', end, PRICING).total).toBe(
+        calculateTotalPrice('hotel', days, 1, PRICING).total
+      );
     }
+  });
+
+  it('home visits: price per hour x hours per day x days, week discount from 7 days', () => {
+    // 15/hour, 5 h/day (08-10 + 18-21), 3 days = 225
+    const q = quoteService('daycare', '2031-05-01', '2031-05-03', PRICING, [], { hoursPerDay: 5 });
+    expect(q.unit).toBe('hour');
+    expect(q.hoursPerDay).toBe(5);
+    expect(q.total).toBe(225);
+    // 2.5 h/day, 7 days: 15*2.5*7 = 262.5 -> base 263, -10% = 236
+    const w = quoteService('daycare', '2031-05-01', '2031-05-07', PRICING, [], { hoursPerDay: 2.5 });
+    expect(w.base).toBe(263);
+    expect(w.total).toBe(Math.round(262.5 - 26.25));
+    // no hours -> 0 (the API refuses such a request anyway)
+    expect(quoteService('daycare', '2031-05-01', '2031-05-03', PRICING).total).toBe(0);
+  });
+
+  it('grooming is priced once, whatever the number of days, no week discount', () => {
+    expect(quoteService('grooming', '2031-05-01', '2031-05-01', PRICING).total).toBe(80);
+    expect(quoteService('grooming', '2031-05-01', '2031-05-10', PRICING).total).toBe(80);
+    expect(quoteService('grooming', '2031-05-01', '2031-05-10', PRICING).discount).toBe(0);
   });
 
   it('applies the percent only to days inside the period (inclusive bounds)', () => {
@@ -40,11 +58,16 @@ describe('quoteService', () => {
   });
 
   it('supports discounts (negative percent) and ignores inactive periods', () => {
-    const q = quoteService('daycare', '2031-03-01', '2031-03-02', PRICING, [
+    const q = quoteService('hotel', '2031-03-01', '2031-03-02', PRICING, [
       p({ start_date: '2031-03-01', end_date: '2031-03-31', adjust_percent: -20 }),
       p({ id: 'off', start_date: '2031-03-01', end_date: '2031-03-31', adjust_percent: 100, active: false }),
     ]);
-    expect(q.total).toBe(48); // 30*0.8*2
+    expect(q.total).toBe(80); // 50*0.8*2
+    // seasonal % also applies per day to home visits: 15 * 2h * 0.8 * 2 days = 48
+    const v = quoteService('daycare', '2031-03-01', '2031-03-02', PRICING, [
+      p({ start_date: '2031-03-01', end_date: '2031-03-31', adjust_percent: -20 }),
+    ], { hoursPerDay: 2 });
+    expect(v.total).toBe(48);
   });
 
   it('a service-specific period beats an all-services one', () => {

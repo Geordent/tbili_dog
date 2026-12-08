@@ -14,7 +14,7 @@ import { ru, enUS, ka } from 'date-fns/locale';
 import { format, differenceInDays, addMonths } from 'date-fns';
 import {
   Home,
-  Sun,
+  HeartHandshake,
   Scissors,
   Banknote,
   CreditCard,
@@ -43,6 +43,8 @@ import type { ServiceRow } from '@/lib/settings';
 import type { Locale } from '@/i18n/config';
 import { Link } from '@/i18n/routing';
 import TelegramConnectNudge from '@/components/TelegramConnectNudge';
+import VisitClock from '@/components/VisitClock';
+import { validateSlots, formatHours, type VisitSlot } from '@/lib/visit-slots';
 
 // ============================================
 // TYPES
@@ -71,10 +73,17 @@ const dateLocales: Record<Locale, typeof enUS> = {
   ka: ka,
 };
 
+// Price unit suffix on the service cards
+const UNIT_SUFFIX: Record<'day' | 'hour' | 'once', Record<Locale, string>> = {
+  day: { ru: '/день', en: '/day', ka: '/დღე' },
+  hour: { ru: '/час', en: '/hour', ka: '/სთ' },
+  once: { ru: '', en: '', ka: '' },
+};
+
 // Service icons
 const ServiceIcons: Record<ServiceType, React.ReactNode> = {
   hotel: <Home className="w-5 h-5" />,
-  daycare: <Sun className="w-5 h-5" />,
+  daycare: <HeartHandshake className="w-5 h-5" />,
   grooming: <Scissors className="w-5 h-5" />,
 };
 
@@ -108,6 +117,11 @@ export default function BookingForm({
   // Date range state
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [unavailableDates, setUnavailableDates] = useState<Date[]>([]);
+  // Days closed by an admin: the only blocked days for home visits.
+  const [closedDates, setClosedDates] = useState<Date[]>([]);
+  // Home visits: visit times (same every day) and the compact date picker.
+  const [visitSlots, setVisitSlots] = useState<VisitSlot[]>([]);
+  const [showVisitDates, setShowVisitDates] = useState(false);
 
   // Form status
   const [status, setStatus] = useState<FormStatus>('idle');
@@ -167,6 +181,15 @@ export default function BookingForm({
   const selectedOnRequest =
     pricingMode === 'on_request' ||
     serviceTypes.some((s) => servicesOnRequest.has(s));
+
+  // "Присмотр у вас дома" (id daycare): visits at the client's home, paid per
+  // hour. Never together with boarding; dates + visit times instead of the
+  // boarding calendar.
+  const isVisits = serviceTypes.includes('daycare');
+  const minVisitHours = pricing.services.daycare?.minDays ?? 1;
+  const minVisitMinutes = pricing.services.daycare?.minVisitMinutes ?? 60;
+  const slotsCheck = validateSlots(visitSlots, minVisitMinutes);
+  const visitHours = slotsCheck.ok ? slotsCheck.hours : 0;
 
   // ============================================
   // FETCH USER DATA (if logged in)
@@ -234,6 +257,7 @@ export default function BookingForm({
           setUnavailableDates(
             data.unavailableDates.map((d: string) => new Date(d))
           );
+          setClosedDates((data.closedDates ?? []).map((d: string) => new Date(d)));
         }
       } catch (error) {
         console.error('Failed to fetch availability:', error);
@@ -282,7 +306,7 @@ export default function BookingForm({
     // are excluded from the number (the order is shown as negotiable).
     const quotes = serviceTypes
       .filter((s) => !servicesOnRequest.has(s))
-      .map((s) => quoteService(s, start, end, pricing, periods));
+      .map((s) => quoteService(s, start, end, pricing, periods, { hoursPerDay: visitHours }));
 
     // Seasonal periods that touched the stay, merged across services.
     const seasons = new Map<string, { label: string; percent: number; days: number }>();
@@ -300,7 +324,7 @@ export default function BookingForm({
       discount: quotes.reduce((sum, q) => sum + q.discount, 0),
       total: quotes.reduce((sum, q) => sum + q.total, 0),
     };
-  }, [dateRange, serviceTypes, servicesOnRequest, pricing, periods]);
+  }, [dateRange, serviceTypes, servicesOnRequest, pricing, periods, visitHours]);
 
   // Update form values when date range changes
   useEffect(() => {
@@ -325,6 +349,10 @@ export default function BookingForm({
       if (next.length === 0) next = [service]; // never empty
     } else {
       next = [...current, service];
+      // Boarding and home visits exclude each other (the dog is either with
+      // us or at its home).
+      if (service === 'daycare') next = next.filter((s) => s !== 'hotel');
+      if (service === 'hotel') next = next.filter((s) => s !== 'daycare');
     }
     setValue('serviceTypes', next, { shouldValidate: true });
     setValue('serviceType', next[0]);
@@ -337,6 +365,10 @@ export default function BookingForm({
   // Honeypot (anti-spam): hidden from people, simple bots fill it in.
   const honeypotRef = useRef<HTMLInputElement>(null);
 
+  // Home visits: a review step before sending (dates, visits, hours, total).
+  const [reviewData, setReviewData] = useState<BookingFormData | null>(null);
+  const reviewedRef = useRef(false);
+
   const onSubmit = async (data: BookingFormData) => {
     // Guard against double submission (rapid clicks / Enter spam)
     if (status === 'loading') return;
@@ -346,6 +378,22 @@ export default function BookingForm({
       setStatus('error');
       return;
     }
+
+    if (isVisits && (!slotsCheck.ok || visitHours < minVisitHours)) {
+      setServerError(
+        !slotsCheck.ok ? t('visits.noTime') : t('visits.minHours', { hours: formatHours(minVisitHours, locale) })
+      );
+      setStatus('error');
+      return;
+    }
+
+    // First press: show the review window; "Отправить заказ" sends for real.
+    if (isVisits && !reviewedRef.current) {
+      setServerError('');
+      setReviewData(data);
+      return;
+    }
+    reviewedRef.current = false;
 
     setStatus('loading');
     setServerError('');
@@ -367,6 +415,7 @@ export default function BookingForm({
           startDate: format(dateRange.from, 'yyyy-MM-dd'),
           endDate: format(dateRange.to, 'yyyy-MM-dd'),
           totalPrice: priceCalculation?.total || 0,
+          visitSlots: isVisits ? visitSlots : undefined,
           website: honeypotRef.current?.value ?? '',
         }),
       });
@@ -524,8 +573,78 @@ export default function BookingForm({
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
         {/* ============================================ */}
-        {/* LEFT COLUMN: CALENDAR */}
+        {/* LEFT COLUMN: CALENDAR (boarding) or DATES + VISIT TIMES (home visits) */}
         {/* ============================================ */}
+        {isVisits ? (
+        <div className="bg-white rounded-3xl shadow-xl p-6 md:p-8">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
+              <HeartHandshake className="w-5 h-5 text-orange-500" />
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900">{t('visits.title')}</h3>
+              <p className="text-sm text-gray-500">{t('visits.subtitle')}</p>
+            </div>
+          </div>
+
+          {/* Dates: compact, opens a small calendar */}
+          <button
+            type="button"
+            onClick={() => setShowVisitDates((v) => !v)}
+            className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-2xl border-2 border-orange-200 bg-orange-50 text-left hover:border-orange-300"
+          >
+            <span className="flex items-center gap-2 text-sm font-medium text-gray-800">
+              <Calendar className="w-4 h-4 text-orange-500" />
+              {dateRange?.from
+                ? dateRange.to && dateRange.to.getTime() !== dateRange.from.getTime()
+                  ? `${format(dateRange.from, 'd MMM', { locale: dateLocale })} - ${format(dateRange.to, 'd MMM yyyy', { locale: dateLocale })}`
+                  : format(dateRange.from, 'd MMMM yyyy', { locale: dateLocale })
+                : t('visits.pickDates')}
+            </span>
+            <span className="text-xs text-orange-600">{dateRange?.from ? t('visits.changeDates') : ''}</span>
+          </button>
+          <p className="text-xs text-gray-400 mt-1.5">{t('visits.datesHint')}</p>
+          {showVisitDates && (
+            <div className="flex justify-center calendar-wrapper mt-3">
+              <DayPicker
+                mode="range"
+                selected={dateRange}
+                onSelect={(r) => {
+                  // A single tap = one day; a second tap on another day = a period.
+                  setDateRange(r?.from && !r.to ? { from: r.from, to: r.from } : r);
+                  if (r?.from && r?.to && r.to.getTime() !== r.from.getTime()) setShowVisitDates(false);
+                }}
+                locale={dateLocale}
+                disabled={[{ before: new Date() }, ...closedDates]}
+                numberOfMonths={1}
+                showOutsideDays
+              />
+            </div>
+          )}
+          {showVisitDates && dateRange?.from && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowVisitDates(false)}
+                className="mt-2 px-5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold"
+              >
+                {t('visits.done')}
+              </button>
+            </div>
+          )}
+
+          <div className="mt-5">
+            <p className="text-sm font-medium text-gray-700 mb-1">{t('visits.timeTitle')}</p>
+            <VisitClock value={visitSlots} onChange={setVisitSlots} minHours={minVisitHours} minVisitMinutes={minVisitMinutes} locale={locale} />
+          </div>
+
+          {priceCalculation && visitHours > 0 && (
+            <div className="mt-4 p-3 bg-orange-50 rounded-2xl text-sm text-gray-700">
+              {t('visits.summary', { hours: formatHours(visitHours, locale), days: priceCalculation.days })}
+            </div>
+          )}
+        </div>
+        ) : (
         <div className="bg-white rounded-3xl shadow-xl p-6 md:p-8">
           <div className="flex items-center gap-3 mb-6">
             <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
@@ -585,6 +704,7 @@ export default function BookingForm({
             </div>
           )}
         </div>
+        )}
 
         {/* ============================================ */}
         {/* RIGHT COLUMN: FORM FIELDS */}
@@ -597,9 +717,9 @@ export default function BookingForm({
             </label>
             <p className="text-xs text-gray-400 mb-3">
               {locale === 'en'
-                ? 'You can choose several'
+                ? 'You can choose several, except boarding together with home sitting'
                 : locale === 'ru'
-                ? 'Можно выбрать несколько'
+                ? 'Можно выбрать несколько, кроме передержки вместе с присмотром у вас дома'
                 : 'შეგიძლიათ აირჩიოთ რამდენიმე'}
             </p>
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -644,7 +764,7 @@ export default function BookingForm({
                     >
                       {onRequest
                         ? (locale === 'en' ? 'by agreement' : locale === 'ru' ? 'договорная' : 'შეთანხმებით')
-                        : `${servicesPriceFrom.has(key) ? (locale === 'en' ? 'from ' : locale === 'ru' ? 'от ' : '') : ''}${service.pricePerDay} ₾${servicesPriceFrom.has(key) && locale === 'ka' ? '-დან' : ''}/${locale === 'en' ? 'day' : locale === 'ru' ? 'день' : 'დღე'}`}
+                        : `${servicesPriceFrom.has(key) ? (locale === 'en' ? 'from ' : locale === 'ru' ? 'от ' : '') : ''}${service.pricePerDay} ₾${servicesPriceFrom.has(key) && locale === 'ka' ? '-დან' : ''}${UNIT_SUFFIX[service.unit ?? 'day'][locale]}`}
                     </p>
                   </button>
                 );
@@ -934,7 +1054,12 @@ export default function BookingForm({
                   {priceCalculation.quotes.map((q) => (
                       <div key={q.service} className="flex justify-between items-center mb-2">
                         <span className="text-sm text-gray-600">
-                          {t(`services.${q.service}.name`)} × {q.days} {locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'}
+                          {t(`services.${q.service}.name`)}{' '}
+                          {q.unit === 'once'
+                            ? ''
+                            : q.unit === 'hour'
+                              ? `× ${q.days} ${locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'} × ${formatHours(q.hoursPerDay ?? 0, locale)} ${locale === 'en' ? 'h' : locale === 'ru' ? 'ч' : 'სთ'}`
+                              : `× ${q.days} ${locale === 'en' ? 'days' : locale === 'ru' ? 'дн.' : 'დღე'}`}
                         </span>
                         <span className="text-sm text-gray-600">
                           {formatPrice(q.base)}
@@ -997,6 +1122,74 @@ export default function BookingForm({
           </div>
         </div>
       </div>
+
+      {/* Review window for home visits: check dates and hours, then send. */}
+      {reviewData && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6">
+            <h3 className="text-lg font-bold text-gray-900 mb-1">{t('visits.reviewTitle')}</h3>
+            <p className="text-sm text-gray-500 mb-4">{t('visits.reviewText')}</p>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-500">{t('services.daycare.name')}</dt>
+                <dd className="font-medium text-gray-900 text-right">{reviewData.petName}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-500">{t('success.dates')}</dt>
+                <dd className="font-medium text-gray-900 text-right">
+                  {dateRange?.from && format(dateRange.from, 'd MMMM', { locale: dateLocale })}
+                  {dateRange?.to && dateRange.from && dateRange.to.getTime() !== dateRange.from.getTime()
+                    ? ` - ${format(dateRange.to, 'd MMMM yyyy', { locale: dateLocale })}`
+                    : dateRange?.from ? ` ${format(dateRange.from, 'yyyy')}` : ''}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-500">{t('visits.timeTitle')}</dt>
+                <dd className="font-medium text-gray-900 text-right">
+                  {visitSlots.map((s) => `${s.start}-${s.end}`).join(', ')}
+                </dd>
+              </div>
+              {priceCalculation && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-gray-500">{t('visits.reviewHours')}</dt>
+                  <dd className="font-medium text-gray-900 text-right">
+                    {t('visits.summary', { hours: formatHours(visitHours, locale), days: priceCalculation.days })}
+                  </dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-3 pt-2 border-t border-gray-100">
+                <dt className="font-bold text-gray-900">{t('booking.total')}</dt>
+                <dd className="font-bold text-primary-500 text-right">
+                  {selectedOnRequest
+                    ? (locale === 'en' ? 'by agreement' : locale === 'ru' ? 'по договорённости' : 'შეთანხმებით')
+                    : formatPrice(priceCalculation?.total || 0)}
+                </dd>
+              </div>
+            </dl>
+            <div className="flex gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => setReviewData(null)}
+                className="flex-1 py-3 rounded-xl border border-gray-200 text-gray-700 font-semibold hover:bg-gray-50"
+              >
+                {t('visits.reviewEdit')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const d = reviewData;
+                  setReviewData(null);
+                  reviewedRef.current = true;
+                  void onSubmit(d);
+                }}
+                className="flex-1 py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold hover:opacity-95"
+              >
+                {t('visits.reviewSend')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { phoneRegex } from '@/lib/validations';
 import { getServices, getAppSettings, getPricingConfig, getPricePeriods } from '@/lib/settings';
 import { quoteOrder } from '@/lib/pricing-calc';
+import { checkVisitPlan, formatHours, formatSlots } from '@/lib/visit-slots';
 import { PRICING, type ServiceType } from '@/config/pricing';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { alertAdmin } from '@/lib/alert';
@@ -68,6 +69,8 @@ const leadSchema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')),
   serviceTypes: z.array(z.enum(['hotel', 'daycare', 'grooming'])).min(1, 'Pick at least one service'),
+  // Home visits: checked by checkVisitPlan (src/lib/visit-slots.ts).
+  visitSlots: z.array(z.object({ start: z.string().max(5), end: z.string().max(5) })).max(8).optional(),
   notes: z.string().trim().max(2000).optional().or(z.literal('')),
 });
 
@@ -180,9 +183,17 @@ export async function POST(request: NextRequest) {
     // Estimate price only when fixed pricing applies and dates are given.
     // Same quote as the form and /api/bookings (seasonal periods + week
     // discount; the old per-day sum here ignored the week discount).
+    // Home visits: not together with boarding, valid times, minimum hours.
+    const visitPlan = checkVisitPlan(chosen, data.visitSlots, pricingConfig.services.daycare.minDays, pricingConfig.services.daycare.minVisitMinutes);
+    if (!visitPlan.ok) {
+      return NextResponse.json({ error: visitPlan.error }, { status: 400 });
+    }
+
     let estimatedPrice: number | null = null;
     if (!isPriceOnRequest && data.startDate && data.endDate) {
-      estimatedPrice = quoteOrder(chosen, data.startDate, data.endDate, pricingConfig, pricePeriods).total;
+      estimatedPrice = quoteOrder(chosen, data.startDate, data.endDate, pricingConfig, pricePeriods, {
+        hoursPerDay: visitPlan.hoursPerDay ?? undefined,
+      }).total;
     }
 
     const petAge =
@@ -281,6 +292,8 @@ export async function POST(request: NextRequest) {
         total_price: totalPrice,
         status: 'pending',
         notes: data.notes || null,
+        visit_slots: visitPlan.slots,
+        hours_per_day: visitPlan.hoursPerDay,
       })
       .select('id')
       .single();
@@ -325,7 +338,7 @@ ${petLine ? petLine + '\n' : ''}
 ${servicesLine}
 
 📅 *Даты:* ${esc(fmtDate(data.startDate))} \\- ${esc(fmtDate(data.endDate))}
-${priceLine}
+${visitPlan.slots ? `🏠 *Визиты:* ${esc(`${formatSlots(visitPlan.slots)} (${formatHours(visitPlan.hoursPerDay ?? 0)} ч/день)`)}\n` : ''}${priceLine}
 ${data.notes ? `\n💬 *Комментарий:* ${esc(data.notes)}` : ''}`;
 
     const tg = await notifyAdmin(message, getInlineKeyboard(booking.id));

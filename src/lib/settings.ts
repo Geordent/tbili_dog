@@ -53,6 +53,8 @@ export interface ServiceRow {
   price_on_request: boolean;
   /** Show the price as "from X / day" (display only; the quote is unchanged). */
   price_from: boolean;
+  /** Home visits: minimum length of one visit (minutes), migration 026. */
+  min_visit_minutes?: number;
 }
 
 /** Global business settings (single row). Falls back to defaults on error. */
@@ -81,7 +83,7 @@ export async function getServices(): Promise<ServiceRow[]> {
   try {
     const { data } = await db()
       .from('services')
-      .select('id, price_per_day, min_days, active, sort_order, price_on_request, price_from')
+      .select('id, price_per_day, min_days, active, sort_order, price_on_request, price_from, min_visit_minutes')
       .order('sort_order', { ascending: true });
     return ((data as ServiceRow[]) ?? []).map((s) => ({ ...s, price_from: Boolean(s.price_from) }));
   } catch {
@@ -130,6 +132,7 @@ export async function getPricingConfig(): Promise<PricingConfig> {
           ...base,
           pricePerDay: Number(s.price_per_day),
           minDays: s.min_days,
+          minVisitMinutes: Number(s.min_visit_minutes) || base.minVisitMinutes,
         };
       }
     }

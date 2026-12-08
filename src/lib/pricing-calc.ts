@@ -9,12 +9,14 @@
 // - A period for a specific service beats a period for all services on the
 //   same day (e.g. "New Year +30% for all, grooming +10%").
 // - The week discount (>= 7 days) applies to the adjusted sum, as before.
+// - Units: per day (boarding), per hour x hours per day (home visits), once
+//   (grooming). See quoteService.
 // - Rounded once, at the end. Without periods the result equals the old
 //   calculateTotalPrice(), so existing prices do not change.
 // - Already stored bookings are never re-priced: periods only affect new quotes.
 // ============================================
 
-import type { PricingConfig, ServiceType } from '@/config/pricing';
+import type { PriceUnit, PricingConfig, ServiceType } from '@/config/pricing';
 
 export interface PricePeriod {
   id: string;
@@ -36,6 +38,9 @@ export interface AppliedPeriod {
 export interface ServiceQuote {
   service: ServiceType;
   days: number;
+  unit: PriceUnit;
+  /** Home visits only: paid hours per day. */
+  hoursPerDay?: number;
   /** Sum of daily prices after seasonal adjustments, before the week discount. */
   base: number;
   /** Week discount amount (rounded). */
@@ -71,14 +76,30 @@ export function periodFor(
   return general;
 }
 
+export interface QuoteOptions {
+  /** Home visits (unit "hour"): paid hours per day, from the visit times. */
+  hoursPerDay?: number;
+}
+
+/**
+ * Price of one service. The unit comes from the service:
+ * - day  (boarding):    price × each day, seasonal % per day, week discount;
+ * - hour (home visits): price × hours per day × each day, same seasonal %
+ *   per day and week discount;
+ * - once (grooming):    price once, seasonal % of the start day, no week
+ *   discount (it used to be multiplied by the number of days by mistake).
+ */
 export function quoteService(
   service: ServiceType,
   startDate: string,
   endDate: string,
   config: PricingConfig,
-  periods: readonly PricePeriod[] = []
+  periods: readonly PricePeriod[] = [],
+  opts: QuoteOptions = {}
 ): ServiceQuote {
-  const pricePerDay = config.services[service]?.pricePerDay ?? 0;
+  const unitPrice = config.services[service]?.pricePerDay ?? 0;
+  const unit = config.services[service]?.unit ?? 'day';
+  const hoursPerDay = unit === 'hour' ? Math.max(0, opts.hoursPerDay ?? 0) : 1;
   const start = toUtc(startDate);
   const end = toUtc(endDate);
   const days = Number.isFinite(start) && Number.isFinite(end) && end >= start
@@ -87,11 +108,12 @@ export function quoteService(
 
   let base = 0;
   const applied = new Map<string, AppliedPeriod>();
-  for (let i = 0; i < days; i++) {
+  const chargedDays = unit === 'once' ? Math.min(days, 1) : days;
+  for (let i = 0; i < chargedDays; i++) {
     const day = isoDay(start + i * DAY_MS);
     const p = periodFor(day, service, periods);
     const percent = p ? p.adjust_percent : 0;
-    base += (pricePerDay * (100 + percent)) / 100;
+    base += (unitPrice * hoursPerDay * (100 + percent)) / 100;
     if (p) {
       const a = applied.get(p.id) ?? { id: p.id, label: p.label, percent, days: 0 };
       a.days += 1;
@@ -99,10 +121,12 @@ export function quoteService(
     }
   }
 
-  const discount = days >= 7 ? base * (config.discounts.weekDiscount / 100) : 0;
+  const discount = unit !== 'once' && days >= 7 ? base * (config.discounts.weekDiscount / 100) : 0;
   return {
     service,
     days,
+    unit,
+    hoursPerDay: unit === 'hour' ? hoursPerDay : undefined,
     base: Math.round(base),
     discount: Math.round(discount),
     total: Math.max(0, Math.round(base - discount)),
@@ -116,9 +140,10 @@ export function quoteOrder(
   startDate: string,
   endDate: string,
   config: PricingConfig,
-  periods: readonly PricePeriod[] = []
+  periods: readonly PricePeriod[] = [],
+  opts: QuoteOptions = {}
 ): { total: number; discount: number; quotes: ServiceQuote[] } {
-  const quotes = services.map((s) => quoteService(s, startDate, endDate, config, periods));
+  const quotes = services.map((s) => quoteService(s, startDate, endDate, config, periods, opts));
   return {
     total: quotes.reduce((sum, q) => sum + q.total, 0),
     discount: quotes.reduce((sum, q) => sum + q.discount, 0),

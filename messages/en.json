@@ -84,8 +84,8 @@
       "description": "Full boarding with morning and evening walks, plus a short midday potty walk if needed"
     },
     "daycare": {
-      "name": "Day Care",
-      "description": "Supervision from 9:00 to 19:00, games, socialization"
+      "name": "Pet sitting at your home",
+      "description": "We come to your home: feed, walk and play with your pet. Paid by the hour"
     },
     "grooming": {
       "name": "Grooming",
@@ -101,7 +101,13 @@
     "minDays": "Minimum {days, plural, one {# day} other {# days}}",
     "weekDiscount": "{percent}% discount for stays of 7 days or more",
     "seasonNote": "Seasonal prices apply on some dates. You will see the exact total when you book.",
-    "cta": "Book now"
+    "cta": "Book now",
+    "perHour": "{price} ₾ / hour",
+    "fromPerHour": "from {price} ₾ / hour",
+    "perOnce": "{price} ₾",
+    "fromPerOnce": "from {price} ₾",
+    "minHours": "at least {hours} h per day",
+    "minVisit": "A visit from {hours} h"
   },
   "payment": {
     "cash": "Cash on check-in",
@@ -255,5 +261,46 @@
     "done": "I connected it, refresh",
     "hint": "Telegram will open. Tap Start in the bot and come back here, this box will disappear by itself. If it does not, tap refresh.",
     "error": "Could not open Telegram. Refresh the page and try again."
+  },
+  "visits": {
+    "title": "When and what time",
+    "subtitle": "Choose the dates and visit times. Several visits a day are possible",
+    "pickDates": "Choose dates",
+    "changeDates": "Change dates",
+    "datesHint": "One day or a period: visits every day on the same schedule",
+    "timeTitle": "Visit times",
+    "timeHint": "Tap the start cell, then the end cell. 30-minute steps",
+    "remove": "Remove visit",
+    "perDay": "Per day: {hours} h",
+    "minHours": "Minimum order: {hours} h per day",
+    "tooMany": "At most 2 visits per day",
+    "pickStart": "Now tap the end cell of the visit",
+    "onlyOne": "Boarding and pet sitting at your home cannot be booked together",
+    "summary": "{hours} h per day × {days, plural, one {# day} other {# days}}",
+    "noTime": "Choose the visit times",
+    "overlap": "Visits must not overlap",
+    "done": "Done",
+    "firstHalf": "First half of the day: 9:00 - 13:00",
+    "secondHalf": "Second half of the day: 13:00 - 20:00",
+    "clockHint": "Tap the visit start time, then the end time. 30-minute steps, a visit is at least 1 hour",
+    "pickEnd": "Start {time}. Now tap the end time (you can switch AM / PM)",
+    "err": {
+      "none": "Choose the visit times",
+      "format": "Invalid time",
+      "range": "Visits are possible from 9:00 to 20:00",
+      "order": "The end must be after the start",
+      "short": "A visit is at least 1 hour",
+      "overlap": "Visits must not overlap",
+      "gap": "At least 2 hours between visits",
+      "tooMany": "At most 2 visits per day",
+      "tooLong": "Too many hours per day",
+      "shortN": "A visit is at least {hours} h"
+    },
+    "reviewTitle": "Check your order",
+    "reviewText": "If everything is right, tap “Send order”. We will confirm the time when we contact you.",
+    "reviewHours": "Hours",
+    "reviewEdit": "Edit",
+    "reviewSend": "Send order",
+    "clockHintN": "Tap the visit start time, then the end time. 30-minute steps, a visit is at least {hours} h"
   }
 }
