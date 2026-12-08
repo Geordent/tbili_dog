@@ -307,6 +307,7 @@
     "later": "Half an hour later",
     "hoursShort": "h",
     "dialLabel": "Watch face from 9:00 to 20:00",
-    "watchHintFull": "Drag the dots on the dial or use the − and + buttons"
+    "watchHintFull": "Drag the dots on the dial or use the − and + buttons",
+    "resetAll": "Clear all"
   }
 }

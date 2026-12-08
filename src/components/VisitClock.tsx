@@ -21,7 +21,7 @@
 import { useId, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { X, Minus, Plus } from 'lucide-react';
+import { X, Minus, Plus, RotateCcw } from 'lucide-react';
 import {
   type VisitSlot,
   type SlotsError,
@@ -630,6 +630,21 @@ export default function VisitClock({
           <span className="text-xs text-amber-700">{t('minHours', { hours: formatHours(minHours, locale) })}</span>
         )}
       </div>
+      {value.length > 0 && (
+        <div className="mt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              setError('');
+              setSelected(0);
+              onChange([]);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-gray-600 bg-gray-100 hover:bg-gray-200"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> {t('resetAll')}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
