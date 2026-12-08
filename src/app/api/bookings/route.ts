@@ -374,15 +374,9 @@ export async function POST(request: NextRequest) {
 
     const supabaseAdmin = getAdminClient();
 
-    // Release capacity held by abandoned pending bookings before we check
-    // availability, so a real booking can immediately reclaim a slot stuck
-    // behind a 48h+ stale hold. Kept here (a rate-limited write path) on purpose;
-    // the scheduled cron (/api/cron/expire-pending) is the reliable backstop and
-    // the public availability GET no longer triggers this. Best-effort.
-    await supabaseAdmin.rpc('expire_stale_pending_bookings').then(
-      () => {},
-      (e: unknown) => console.error('[BOOKING] expire_stale_pending failed:', e)
-    );
+    // Pending requests do not hold capacity (migration 024): only confirmed
+    // bookings count, so there are no stale holds to release here. The daily
+    // cron (/api/cron/expire-pending) closes requests whose start day passed.
 
     // ============================================
     // DOUBLE CHECK AVAILABILITY (Race condition protection)

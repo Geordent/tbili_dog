@@ -1,8 +1,9 @@
 // ============================================
 // API: Public booking requests (no registration required)
-// Anyone can submit; creates a PENDING booking that holds the dates and
-// shows in the admin calendar ("ожидает"). Negotiable price stores 0 and is
-// shown as "по договорённости". Admin confirms/rejects in Telegram.
+// Anyone can submit; creates a PENDING booking (a request) that shows in the
+// admin calendar ("ожидает") but does not take a place until an admin
+// confirms it (migration 024). Negotiable price stores 0 and is shown as
+// "по договорённости". Admin confirms/rejects in Telegram.
 // ============================================
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -169,7 +170,7 @@ export async function POST(request: NextRequest) {
         ? parseInt(String(data.petAge), 10)
         : null;
 
-    // A calendar hold needs dates.
+    // A booking request needs dates.
     if (!data.startDate || !data.endDate) {
       return NextResponse.json({ error: 'Укажите даты заезда и выезда' }, { status: 400 });
     }
@@ -237,15 +238,10 @@ export async function POST(request: NextRequest) {
       petId = np.id;
     }
 
-    // Release abandoned pending holds (>48h) so capacity self-heals.
-    await db.rpc('expire_stale_pending_bookings').then(
-      () => {},
-      (e: unknown) => console.error('[BOOKING] expire_stale_pending failed:', e)
-    );
-
-    // Pending booking — holds the dates ("ожидает") and shows in the calendar.
-    // Negotiable price stores 0 (shown as "по договорённости"); the capacity
-    // trigger (validate_booking) prevents overbooking.
+    // Pending booking ("ожидает"): a request, it does NOT hold the dates
+    // (migration 024, only confirmed bookings count toward capacity). The
+    // trigger still refuses days that are already full or closed, and confirming
+    // re-checks capacity. Negotiable price stores 0 ("по договорённости").
     const totalPrice = isPriceOnRequest ? 0 : estimatedPrice ?? 0;
     const { data: booking, error: bErr } = await db
       .from('bookings')

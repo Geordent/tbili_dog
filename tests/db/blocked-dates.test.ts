@@ -66,8 +66,17 @@ describe('023: blocked_dates (admin closes days)', () => {
     const id = await book(db, c, '2031-07-01', '2031-07-05');
     // admin closes the range afterwards: no error, the booking stays
     await db.query(`INSERT INTO blocked_dates (start_date, end_date) VALUES ('2031-07-02','2031-07-03')`);
-    // confirming, noting and cancelling still work (days / dog / owner unchanged)
-    await db.query(`UPDATE bookings SET status = 'confirmed', notes = 'ok' WHERE id = $1`, [id]);
+    // noting and cancelling still work (days / dog / owner unchanged)
+    await db.query(`UPDATE bookings SET notes = 'ok' WHERE id = $1`, [id]);
+    // since 024 confirming a request re-checks the days, so closed days refuse it
+    await expect(
+      db.query(`UPDATE bookings SET status = 'confirmed' WHERE id = $1`, [id])
+    ).rejects.toThrow(/приём закрыт/);
+    // an already confirmed booking inside newly closed days is left alone
+    const c2 = await seedClient(db, '+995500000012');
+    const conf = await book(db, c2, '2031-07-10', '2031-07-12', 'confirmed');
+    await db.query(`INSERT INTO blocked_dates (start_date, end_date) VALUES ('2031-07-11','2031-07-11')`);
+    await db.query(`UPDATE bookings SET notes = 'still fine' WHERE id = $1`, [conf]);
     await db.query(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [id]);
     const row = await db.query<{ status: string }>(`SELECT status FROM bookings WHERE id = $1`, [id]);
     expect(row.rows[0].status).toBe('cancelled');

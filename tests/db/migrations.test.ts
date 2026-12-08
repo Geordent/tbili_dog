@@ -53,6 +53,8 @@ describe('019: booking validation', () => {
   });
 
   it('expiry cron is not blocked by an over-capacity day', async () => {
+    // 019-era rule (48h expiry); 024 dropped it, see confirmed-capacity.test.ts.
+    db = await createTestDb({ until: '024' });
     const [, , c] = await fillDay(db);
     await db.exec(
       `UPDATE bookings SET status = 'pending', created_at = now() - interval '3 days' WHERE id = '${c}'`
@@ -91,10 +93,11 @@ describe('019: booking validation', () => {
     const pet3 = await db.query<{ id: string }>(
       `INSERT INTO pets (owner_id, name) VALUES ($1, 'C') RETURNING id`, [c.profileId]
     );
-    await book(db, c, D1, D1);
-    await book(db, { profileId: c.profileId, petId: pet2.rows[0].id }, D1, D1);
+    // Since 024 only confirmed bookings count toward the per-owner limit.
+    await book(db, c, D1, D1, 'confirmed');
+    await book(db, { profileId: c.profileId, petId: pet2.rows[0].id }, D1, D1, 'confirmed');
     await expect(
-      book(db, { profileId: c.profileId, petId: pet3.rows[0].id }, D1, D1)
+      book(db, { profileId: c.profileId, petId: pet3.rows[0].id }, D1, D1, 'confirmed')
     ).rejects.toThrow(/максимум/);
   });
 });

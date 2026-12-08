@@ -2,8 +2,9 @@
 // Cron: expire stale pending bookings
 // ============================================
 // Scheduled (Vercel Cron) replacement for the old opportunistic call that ran
-// from the public availability endpoint. Releases capacity held by pending
-// bookings older than 48h via the expire_stale_pending_bookings() RPC.
+// from the public availability endpoint. Closes pending requests whose start
+// day has already passed via the expire_stale_pending_bookings() RPC (since
+// migration 024 there is no 48h rule: a request does not hold a place).
 // Protected by CRON_SECRET so only the scheduler can run this state-changing job.
 // ============================================
 
