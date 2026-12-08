@@ -8,9 +8,9 @@
 // Rules: docs/specs/home-visits.md, src/lib/visit-slots.ts.
 // ============================================
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { X, Sun as SunIcon, Moon } from 'lucide-react';
+import { X, Sun as SunIcon, Moon, Minus, Plus, RotateCcw } from 'lucide-react';
 import {
   type VisitSlot,
   DAY_START_MIN,
@@ -47,9 +47,13 @@ function positionToMinutes(k: number, half: Half): number | null {
 function angleOf(min: number): number {
   return (((min / 60) % 12) / 12) * 2 * Math.PI;
 }
+/** Rounded to 0.01: server (Node) and browser trig can differ in the last
+ *  digits, which broke hydration of the SVG attributes. */
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
 function pointAt(min: number, r: number) {
   const a = angleOf(min);
-  return { x: C + r * Math.sin(a), y: C - r * Math.cos(a) };
+  return { x: r2(C + r * Math.sin(a)), y: r2(C - r * Math.cos(a)) };
 }
 function arcPath(s: number, e: number, r: number): string {
   const p1 = pointAt(s, r);
@@ -66,10 +70,10 @@ function Sun({ x, y, r }: { x: number; y: number; r: number }) {
         return (
           <line
             key={i}
-            x1={x + Math.cos(a) * (r + 3)}
-            y1={y + Math.sin(a) * (r + 3)}
-            x2={x + Math.cos(a) * (r + 7)}
-            y2={y + Math.sin(a) * (r + 7)}
+            x1={r2(x + Math.cos(a) * (r + 3))}
+            y1={r2(y + Math.sin(a) * (r + 3))}
+            x2={r2(x + Math.cos(a) * (r + 7))}
+            y2={r2(y + Math.sin(a) * (r + 7))}
             stroke="#F59E0B"
             strokeWidth={2}
             strokeLinecap="round"
@@ -85,7 +89,7 @@ function Star({ x, y, r }: { x: number; y: number; r: number }) {
   const pts = Array.from({ length: 10 }, (_, i) => {
     const a = (i / 10) * 2 * Math.PI - Math.PI / 2;
     const rr = i % 2 === 0 ? r : r / 2.3;
-    return `${x + Math.cos(a) * rr},${y + Math.sin(a) * rr}`;
+    return `${r2(x + Math.cos(a) * rr)},${r2(y + Math.sin(a) * rr)}`;
   }).join(' ');
   return <polygon points={pts} fill="#F59E0B" fillOpacity={0.85} aria-hidden="true" />;
 }
@@ -114,6 +118,40 @@ export default function VisitClock({
     .sort((a, b) => a.s - b.s);
   const totalHours = ranges.reduce((sum, r) => sum + (r.e - r.s) / 60, 0);
 
+  const svgRef = useRef<SVGSVGElement>(null);
+  // Dragging an end of a visit arc: which visit and which end.
+  const [drag, setDrag] = useState<{ i: number; end: 's' | 'e' } | null>(null);
+
+  const errorText = (code: string) =>
+    code === 'short' ? t('err.shortN', { hours: formatHours(minVisitMinutes / 60, locale) }) : t(`err.${code}`);
+
+  /**
+   * Move one end of visit i to minute m. Applied only if all rules still hold
+   * (working hours, min length, 2 h gap); returns the error code otherwise.
+   */
+  const moveEnd = (i: number, end: 's' | 'e', m: number): string | null => {
+    const next = ranges.map((r, j) => (j !== i ? r : end === 's' ? { s: m, e: r.e } : { s: r.s, e: m }));
+    const r = validateSlots(
+      next.map((x) => ({ start: fromMinutes(x.s), end: fromMinutes(x.e) })),
+      minVisitMinutes
+    );
+    if (!r.ok) return r.error;
+    onChange(r.slots);
+    return null;
+  };
+
+  /** Clock position under the pointer -> minutes of the day in the current half (or null). */
+  const minutesAtPointer = (clientX: number, clientY: number): number | null => {
+    const svg = svgRef.current;
+    const ctm = svg?.getScreenCTM();
+    if (!svg || !ctm) return null;
+    const pt = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
+    let a = Math.atan2(pt.x - C, -(pt.y - C)); // 0 at 12 o'clock, clockwise
+    if (a < 0) a += 2 * Math.PI;
+    const k = Math.round((a / (2 * Math.PI)) * 24) % 24;
+    return positionToMinutes(k, half);
+  };
+
   const pick = (m: number) => {
     setError('');
     if (pendingStart === null) {
@@ -135,11 +173,7 @@ export default function VisitClock({
     const next = [...value, { start: fromMinutes(s), end: fromMinutes(e) }];
     const r = validateSlots(next, minVisitMinutes);
     if (!r.ok) {
-      setError(
-        r.error === 'short'
-          ? t('err.shortN', { hours: formatHours(minVisitMinutes / 60, locale) })
-          : t(`err.${r.error}`)
-      );
+      setError(errorText(r.error));
       return;
     }
     onChange(r.slots);
@@ -176,7 +210,24 @@ export default function VisitClock({
       </div>
       <p className="text-center text-xs text-gray-500 mb-1">{t(half === 'am' ? 'firstHalf' : 'secondHalf')}</p>
 
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="w-full max-w-[300px] mx-auto block select-none" role="group" aria-label={t('timeTitle')}>
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${SIZE} ${SIZE}`}
+        className="w-full max-w-[300px] mx-auto block select-none"
+        role="group"
+        aria-label={t('timeTitle')}
+        style={drag ? { touchAction: 'none' } : undefined}
+        onPointerMove={(e) => {
+          if (!drag) return;
+          const m = minutesAtPointer(e.clientX, e.clientY);
+          if (m === null) return;
+          const cur = ranges[drag.i];
+          if (!cur || (drag.end === 's' ? cur.s : cur.e) === m) return;
+          moveEnd(drag.i, drag.end, m); // invalid positions are simply ignored while dragging
+        }}
+        onPointerUp={() => setDrag(null)}
+        onPointerCancel={() => setDrag(null)}
+      >
         <defs>
           {/* AM: warm morning face */}
           <radialGradient id="vc-am" cx="50%" cy="40%" r="65%">
@@ -234,6 +285,54 @@ export default function VisitClock({
           if (e <= s) return null;
           return <path key={i} d={arcPath(s, e, R_ARC)} className="fill-none stroke-orange-400" strokeWidth={16} strokeLinecap="round" />;
         })}
+
+        {/* drag handles on the visit ends (only those inside this half) */}
+        {ranges.flatMap((r, i) =>
+          (['s', 'e'] as const)
+            .filter((end) => {
+              const m = end === 's' ? r.s : r.e;
+              return m >= v.from && m <= v.to;
+            })
+            .map((end) => {
+              const m = end === 's' ? r.s : r.e;
+              const p = pointAt(m, R_ARC);
+              const active = drag?.i === i && drag.end === end;
+              return (
+                <g key={`${i}${end}`}>
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={active ? 13 : 11}
+                    className="fill-white stroke-orange-600 cursor-grab"
+                    strokeWidth={4}
+                    style={{ touchAction: 'none' }}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      setError('');
+                      setPendingStart(null);
+                      svgRef.current?.setPointerCapture(e.pointerId);
+                      setDrag({ i, end });
+                    }}
+                  />
+                  {/* bigger invisible grip for fingers */}
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={20}
+                    className="fill-transparent cursor-grab"
+                    style={{ touchAction: 'none' }}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      setError('');
+                      setPendingStart(null);
+                      svgRef.current?.setPointerCapture(e.pointerId);
+                      setDrag({ i, end });
+                    }}
+                  />
+                </g>
+              );
+            })
+        )}
 
         {/* hand to a started visit */}
         {pendingStart !== null && (
@@ -304,29 +403,80 @@ export default function VisitClock({
           : t('pickEnd', { time: fromMinutes(pendingStart) })}
       </p>
       {error && <p className="text-center text-xs text-red-600 mt-1">{error}</p>}
+      <div className="flex justify-center gap-2 mt-2">
+        {pendingStart !== null && (
+          <button
+            type="button"
+            onClick={() => setPendingStart(null)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs text-gray-600 bg-gray-100 hover:bg-gray-200"
+          >
+            <X className="w-3.5 h-3.5" /> {t('cancelPick')}
+          </button>
+        )}
+        {value.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setPendingStart(null);
+              setError('');
+              onChange([]);
+            }}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs text-gray-600 bg-gray-100 hover:bg-gray-200"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> {t('resetAll')}
+          </button>
+        )}
+      </div>
+      {value.length > 0 && <p className="text-center text-xs text-gray-400 mt-1">{t('dragHint')}</p>}
 
       {value.length > 0 && (
         <ul className="mt-3 space-y-1.5">
-          {value.map((s, i) => {
-            const h = ((toMinutes(s.end) ?? 0) - (toMinutes(s.start) ?? 0)) / 60;
+          {ranges.map((r, i) => {
+            const h = (r.e - r.s) / 60;
+            // Shift one end by +-30 minutes; refused moves show why.
+            const step = (end: 's' | 'e', delta: number) => {
+              setError('');
+              const err = moveEnd(i, end, (end === 's' ? r.s : r.e) + delta);
+              if (err) setError(errorText(err));
+            };
+            const stepBtn = (end: 's' | 'e', delta: number) => (
+              <button
+                type="button"
+                onClick={() => step(end, delta)}
+                aria-label={`${end === 's' ? t('startLabel') : t('endLabel')} ${delta > 0 ? '+' : '-'}30`}
+                className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-white border border-orange-200 text-orange-600 hover:bg-orange-100"
+              >
+                {delta > 0 ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+              </button>
+            );
             return (
-              <li key={`${s.start}-${s.end}`} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-orange-50 text-sm">
-                <span className="text-gray-800 font-medium">
-                  {s.start} - {s.end}
-                  <span className="text-gray-500 font-normal"> · {formatHours(h, locale)} {locale === 'en' ? 'h' : locale === 'ru' ? 'ч' : 'სთ'}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError('');
-                    onChange(value.filter((_, j) => j !== i));
-                  }}
-                  title={t('remove')}
-                  aria-label={t('remove')}
-                  className="p-1 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+              <li key={i} className="px-3 py-2 rounded-xl bg-orange-50 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-gray-800 font-medium">
+                    {fromMinutes(r.s)} - {fromMinutes(r.e)}
+                    <span className="text-gray-500 font-normal"> · {formatHours(h, locale)} {locale === 'en' ? 'h' : locale === 'ru' ? 'ч' : 'სთ'}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      onChange(ranges.filter((_, j) => j !== i).map((x) => ({ start: fromMinutes(x.s), end: fromMinutes(x.e) })));
+                    }}
+                    title={t('remove')}
+                    aria-label={t('remove')}
+                    className="p-1 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600">
+                  <span className="inline-flex items-center gap-1">
+                    {t('startLabel')} {stepBtn('s', -30)} {stepBtn('s', 30)}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    {t('endLabel')} {stepBtn('e', -30)} {stepBtn('e', 30)}
+                  </span>
+                </div>
               </li>
             );
           })}

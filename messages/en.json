@@ -301,6 +301,11 @@
     "reviewHours": "Hours",
     "reviewEdit": "Edit",
     "reviewSend": "Send order",
-    "clockHintN": "Tap the visit start time, then the end time. 30-minute steps, a visit is at least {hours} h"
+    "clockHintN": "Tap the visit start time, then the end time. 30-minute steps, a visit is at least {hours} h",
+    "cancelPick": "Cancel",
+    "resetAll": "Clear all",
+    "dragHint": "To adjust, drag the white circle at the end of an arc or use − / + below",
+    "startLabel": "Start",
+    "endLabel": "End"
   }
 }
