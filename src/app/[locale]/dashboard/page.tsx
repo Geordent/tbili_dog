@@ -59,17 +59,27 @@ export default async function DashboardPage({ params }: PageProps) {
 
     // Upsert (race-safe): concurrent first-load requests may each try to create
     // the profile; ignore the duplicate instead of logging a scary error.
-    const { error: createError } = await supabaseAdmin
-      .from('profiles')
-      .upsert(
+    const createProfile = (phone: string | null) =>
+      supabaseAdmin.from('profiles').upsert(
         {
           auth_user_id: user.id,
           full_name: fullName,
           // NULL, not '' — see migration 019 (UNIQUE phone collided on '').
-          phone: metadata.phone || null,
+          phone,
         },
         { onConflict: 'auth_user_id', ignoreDuplicates: true }
       );
+
+    let { error: createError } = await createProfile(metadata.phone || null);
+
+    // The phone from the sign-up form may already belong to another profile
+    // (typically this person's earlier guest booking). Without this fallback
+    // no profile was created at all and the dashboard stayed empty. Create the
+    // account without a phone; the phone prompt then explains how to link it
+    // (/api/profile answers phone_taken). Linking needs phone verification.
+    if (createError?.code === '23505' && metadata.phone) {
+      ({ error: createError } = await createProfile(null));
+    }
 
     if (createError && createError.code !== '23505') {
       console.error('Failed to create profile:', createError);

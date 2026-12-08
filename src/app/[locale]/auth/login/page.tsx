@@ -11,6 +11,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useRouter } from '@/i18n/routing';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { signInSchema, type SignInData } from '@/lib/validations';
+import { authErrorKey } from '@/lib/auth-errors';
 import { Mail, Lock, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 
 export default function LoginPage() {
@@ -52,7 +53,7 @@ export default function LoginPage() {
       });
 
       if (authError) {
-        setError(authError.message);
+        setError(t(`authErrors.${authErrorKey(authError)}`));
         return;
       }
 
