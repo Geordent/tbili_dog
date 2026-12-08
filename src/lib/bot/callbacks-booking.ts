@@ -5,8 +5,8 @@ import { notifyClientBookingStatus } from '@/lib/telegram-notify';
 import { REJECT_REASON_BUTTONS, reasonFromCode } from '@/lib/booking-reasons';
 import { reportWaitingOnFullDays } from '@/lib/full-days';
 import type { Context, Filter } from 'grammy';
-import { getSupabaseAdmin, escapeHtml } from './shared';
-import { transitionBookingStatus, notDeliveredNote, replyTransitionFailure } from './transitions';
+import { getSupabaseAdmin } from './shared';
+import { transitionBookingStatus, notDeliveredNote, replyTransitionFailure, bookingContactBlock } from './transitions';
 
 export type CallbackCtx = Filter<Context, 'callback_query:data'>;
 
@@ -134,33 +134,24 @@ export async function handleBookingCallback(ctx: CallbackCtx, data: string): Pro
 
       await ctx.answerCallbackQuery({ text: '📞 Загружаем...' });
 
-      const { data: booking, error } = await supabase
-        .from('bookings')
-        .select(`id, profiles:user_id (full_name, phone)`)
-        .eq('id', bookingId)
-        .single();
-
-      if (error || !booking) {
+      // Same block as in "cannot confirm": reference, client, dog, dates,
+      // tappable phone, Telegram username and a link to the client's topic
+      // (client-typed fields are HTML-escaped inside bookingContactBlock).
+      const info = await bookingContactBlock(bookingId);
+      if (!info) {
         await ctx.reply('❌ Заказ не найден', { message_thread_id: threadId });
         return true;
       }
 
-      const profile = booking.profiles as unknown as { full_name: string; phone: string } | null;
-      const clientPhone = profile?.phone || 'Не указан';
-      // Name and phone come from the public booking form — escape them for HTML
-      // parse_mode (a crafted name could otherwise break the message or inject
-      // links into the admin chat).
-      const safePhone = escapeHtml(clientPhone);
-      const phoneLink = clientPhone !== 'Не указан'
-        ? `<a href="tel:${escapeHtml(clientPhone.replace(/[^\d+]/g, ''))}">${safePhone}</a>`
-        : safePhone;
+      const hint = info.hasTopic
+        ? 'Ответить клиенту: откройте «топик клиента» и напишите там, бот перешлёт ему в личку.'
+        : 'Клиент ещё не писал боту, поэтому личного топика нет, а бот не может написать ему первым (так устроен Telegram). Позвоните или напишите ему в Telegram по нику.';
 
-      await ctx.api.sendMessage(ctx.chat!.id,
-        `📞 <b>Контакт клиента</b>\n\n` +
-        `👤 <b>Имя:</b> ${escapeHtml(profile?.full_name || 'Клиент')}\n` +
-        `📱 <b>Телефон:</b> ${phoneLink}`,
-        { parse_mode: 'HTML', message_thread_id: threadId }
-      );
+      await ctx.api.sendMessage(ctx.chat!.id, `📞 <b>Контакт клиента</b>\n\n${info.html}\n\n${hint}`, {
+        parse_mode: 'HTML',
+        message_thread_id: threadId,
+        link_preview_options: { is_disabled: true },
+      });
 
       console.log(`[CALLBACK] Contact sent for booking ${bookingId}`);
       return true;
