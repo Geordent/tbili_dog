@@ -16,6 +16,7 @@ import {
   Calendar,
   ShieldCheck,
   CalendarDays,
+  Clock,
 } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import ClientAccessPanel from './ClientAccessPanel';
@@ -63,6 +64,11 @@ const STATUS_LABELS: Record<string, string> = {
   completed: '✔️ Завершено',
 };
 
+/** Requests still waiting for the admin's answer (shown right in the row). */
+export function pendingCount(c: Pick<ClientRow, 'bookings'>): number {
+  return c.bookings.filter((b) => b.status === 'pending').length;
+}
+
 function fmtDate(value: string | null): string {
   if (!value) return '-';
   try {
@@ -85,16 +91,20 @@ export default function ClientsTable({
 }) {
   const [query, setQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [onlyPending, setOnlyPending] = useState(false);
+  const waitingTotal = useMemo(() => clients.filter((c) => pendingCount(c) > 0).length, [clients]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter((c) =>
-      [c.fullName, c.phone, c.email, c.telegram]
-        .filter(Boolean)
-        .some((v) => (v as string).toLowerCase().includes(q))
+    return clients.filter(
+      (c) =>
+        (!onlyPending || pendingCount(c) > 0) &&
+        (!q ||
+          [c.fullName, c.phone, c.email, c.telegram]
+            .filter(Boolean)
+            .some((v) => (v as string).toLowerCase().includes(q)))
     );
-  }, [clients, query]);
+  }, [clients, query, onlyPending]);
 
   return (
     <div>
@@ -110,9 +120,25 @@ export default function ClientsTable({
         />
       </div>
 
+      {waitingTotal > 0 && (
+        <button
+          type="button"
+          onClick={() => setOnlyPending((v) => !v)}
+          aria-pressed={onlyPending}
+          className={`mb-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${
+            onlyPending
+              ? 'bg-amber-500 border-amber-500 text-white'
+              : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          Ждут подтверждения ({waitingTotal})
+        </button>
+      )}
+
       <p className="text-xs text-gray-400 mb-4">
         Клиентов: {filtered.length}
-        {query && ` из ${clients.length}`}
+        {(query || onlyPending) && ` из ${clients.length}`}
         {capped && !query && (
           <span className="text-gray-400">
             {' '}
@@ -129,6 +155,7 @@ export default function ClientsTable({
         <ul className="space-y-3">
           {filtered.map((c) => {
             const isOpen = expandedId === c.id;
+            const waiting = pendingCount(c);
             return (
               <li key={c.id} className="bg-white rounded-2xl shadow-sm overflow-hidden">
                 {/* Summary row */}
@@ -151,12 +178,20 @@ export default function ClientsTable({
                       {c.email ? ` · ${c.email}` : ''}
                     </p>
                   </div>
-                  <div className="flex items-center gap-4 shrink-0">
+                  <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+                    {waiting > 0 && (
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold whitespace-nowrap"
+                        title="Есть заявки, которые ждут подтверждения"
+                      >
+                        ⏳ ждёт: {waiting}
+                      </span>
+                    )}
                     <div className="hidden sm:flex items-center gap-4 text-xs text-gray-500">
                       <span className="flex items-center gap-1">
                         <PawPrint className="w-3.5 h-3.5" /> {c.pets.length}
                       </span>
-                      <span className="flex items-center gap-1">
+                      <span className={`flex items-center gap-1 ${waiting > 0 ? 'text-amber-600 font-semibold' : ''}`}>
                         <Calendar className="w-3.5 h-3.5" /> {c.bookings.length}
                       </span>
                     </div>
