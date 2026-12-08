@@ -8,7 +8,7 @@ import { createClient } from '@supabase/supabase-js';
 import { LRUCache } from 'lru-cache';
 import { createSupabaseServer } from '@/lib/supabase/server';
 import { bookingFormSchema } from '@/lib/validations';
-import { getServiceName } from '@/config/pricing';
+import { getServiceName, type ServiceType } from '@/config/pricing';
 import { getPricingConfig, getServices, getAppSettings, getPricePeriods } from '@/lib/settings';
 import { quoteOrder } from '@/lib/pricing-calc';
 import { checkVisitPlan, formatHours, formatSlots } from '@/lib/visit-slots';
@@ -622,6 +622,9 @@ export async function POST(request: NextRequest) {
       phone: data.phone,
       petName: data.petName,
       serviceType: data.serviceType,
+      serviceTypes: selectedServices as ServiceType[],
+      visitSlots: visitPlan.slots,
+      hoursPerDay: visitPlan.hoursPerDay,
       startDate: data.startDate,
       endDate: data.endDate,
       totalPrice,

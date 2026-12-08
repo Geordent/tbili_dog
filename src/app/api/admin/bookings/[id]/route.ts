@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { getAdminContext } from '@/lib/admin';
 import { todayInTbilisi } from '@/lib/dates';
 import { validateStayRange, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
-import { notifyClientBookingDates, notifyClientBookingStatus } from '@/lib/telegram-notify';
+import { notifyClientBookingDates, notifyClientBookingStatus, retireBookingButtons } from '@/lib/telegram-notify';
 import { reportWaitingOnFullDays } from '@/lib/full-days';
 import { MAX_STATUS_REASON } from '@/lib/booking-reasons';
 
@@ -167,6 +167,12 @@ export async function PATCH(
     } catch (e) {
       console.error('[ADMIN BOOKING] client notify failed:', e);
       clientNotified = false;
+    }
+    // Decided on the site: the request card in the group must not keep live
+    // buttons (confirm stays possible only while it is pending).
+    if (p.status !== current.status) {
+      const what = { confirmed: '✅ Подтверждено', rejected: '❌ Отклонено', cancelled: '🚫 Отменено' }[p.status];
+      await retireBookingButtons(db, id, `${what} администратором на сайте (/admin/bookings).` + (p.reason ? ` Причина: ${p.reason}` : ''));
     }
   }
 
