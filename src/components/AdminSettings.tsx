@@ -5,8 +5,9 @@
 // ============================================
 
 import { useRef, useState } from 'react';
-import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users, CalendarDays, Star, BookOpen } from 'lucide-react';
+import { Loader2, Save, CheckCircle2, AlertCircle, ArrowLeft, UserPlus, Trash2, ShieldCheck } from 'lucide-react';
 import { Link } from '@/i18n/routing';
+import AdminNav from '@/components/AdminNav';
 import { PRICING, type PriceUnit } from '@/config/pricing';
 import PricePeriodsAdmin from '@/components/PricePeriodsAdmin';
 import BotTokenAdmin from '@/components/BotTokenAdmin';
@@ -265,44 +266,11 @@ export default function AdminSettings({
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {/* Title */}
         <div className="mb-8">
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md mb-4">
-            <Settings className="w-4 h-4 text-orange-500" />
-            <span className="text-sm font-medium text-gray-700">Панель администратора</span>
-          </div>
+          <AdminNav />
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900">Настройки бизнеса</h1>
           <p className="text-sm text-gray-500 mt-1">
             {adminName ? `Администратор: ${adminName}` : 'Управление ценами, скидками и контактами'}
           </p>
-          <div className="flex flex-wrap gap-3 mt-4">
-            <Link
-              href="/admin/bookings"
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-br from-orange-400 to-amber-500 rounded-xl shadow-lg shadow-orange-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-orange-300 active:translate-y-0 active:scale-[0.98]"
-            >
-              <CalendarDays className="w-4 h-4" />
-              Брони и календарь
-            </Link>
-            <Link
-              href="/admin/clients"
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:bg-gray-50 active:translate-y-0 active:scale-[0.98]"
-            >
-              <Users className="w-4 h-4" />
-              База клиентов
-            </Link>
-            <Link
-              href="/admin/reviews"
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:bg-gray-50 active:translate-y-0 active:scale-[0.98]"
-            >
-              <Star className="w-4 h-4" />
-              Отзывы
-            </Link>
-            <Link
-              href="/admin/help"
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-orange-700 bg-orange-50 border border-orange-200 rounded-xl shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:bg-orange-100 active:translate-y-0 active:scale-[0.98]"
-            >
-              <BookOpen className="w-4 h-4" />
-              Инструкция
-            </Link>
-          </div>
         </div>
 
         {/* Services / prices */}

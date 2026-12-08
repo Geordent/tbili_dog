@@ -4,9 +4,10 @@
 
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
-import { ArrowLeft, BookOpen, CalendarDays, Lightbulb, AlertTriangle, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Lightbulb, AlertTriangle, ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from '@/i18n/routing';
+import AdminNav from '@/components/AdminNav';
 import { getAdminContext } from '@/lib/admin';
 import { ADMIN_HELP, type HelpBlock } from '@/content/admin-help';
 
@@ -121,32 +122,20 @@ export default async function AdminHelpPage({ params }: PageProps) {
               </div>
               <span className="font-bold text-gray-900 text-lg">TbiliDog</span>
             </Link>
-            <div className="flex items-center gap-1">
-              <Link
-                href="/admin/bookings"
-                className="hidden sm:flex items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 hover:text-orange-600"
-              >
-                <CalendarDays className="w-4 h-4" />
-                <span>Брони</span>
-              </Link>
-              <Link
-                href="/admin"
-                className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 hover:text-orange-600"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Настройки</span>
-              </Link>
-            </div>
+            <Link
+              href="/dashboard"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 hover:text-orange-600 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>В кабинет</span>
+            </Link>
           </div>
         </div>
       </header>
 
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="mb-6">
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md mb-4">
-            <BookOpen className="w-4 h-4 text-orange-500" />
-            <span className="text-sm font-medium text-gray-700">Для администраторов</span>
-          </div>
+          <AdminNav />
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900">Инструкция</h1>
           <p className="text-sm text-gray-500 mt-1">
             Как работать с заявками, календарём, клиентами и ботом. Сценарии раскрываются по нажатию.
