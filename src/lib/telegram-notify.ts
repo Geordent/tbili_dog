@@ -115,6 +115,72 @@ export async function notifyClientBookingCreated(db: Db, a: BookingCreatedArgs):
   await sendTelegramDM(chatId, text);
 }
 
+/** The admins' forum group (same env as the bot), or null if not set. */
+function adminGroupId(): number | null {
+  const n = parseInt((process.env.TELEGRAM_ADMIN_GROUP_ID || '').trim(), 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * The client's personal topic in the admin forum group: by profile, then by
+ * the profile's phone. null when the client never wrote to the bot.
+ */
+export async function findClientThreadId(db: Db, profileId: string): Promise<number | null> {
+  const { data: byProfile } = await db
+    .from('telegram_threads')
+    .select('thread_id')
+    .eq('profile_id', profileId)
+    .limit(1)
+    .maybeSingle();
+  if (byProfile?.thread_id) return Number(byProfile.thread_id);
+
+  const { data: profile } = await db.from('profiles').select('phone').eq('id', profileId).maybeSingle();
+  const fullPhone = toFullPhone((profile?.phone as string | null) || '');
+  if (fullPhone.length < 9) return null;
+  const { data: byPhone } = await db
+    .from('telegram_threads')
+    .select('thread_id')
+    .eq('phone', fullPhone)
+    .limit(1)
+    .maybeSingle();
+  return byPhone?.thread_id ? Number(byPhone.thread_id) : null;
+}
+
+/**
+ * Put a copy of what the bot sent (or tried to send) to the client into the
+ * client's topic, so the whole history with the client is in one place.
+ * Best-effort: never throws, does nothing without a topic.
+ */
+export async function mirrorToClientTopic(
+  db: Db,
+  profileId: string,
+  clientText: string,
+  delivered: boolean
+): Promise<boolean> {
+  try {
+    const group = adminGroupId();
+    if (!group) return false;
+    const thread = await findClientThreadId(db, profileId);
+    if (!thread) return false;
+    const head = delivered
+      ? '📤 <b>Клиенту отправлено:</b>'
+      : '⚠️ <b>Клиенту НЕ доставлено</b> (нет связи с ним в Telegram). Текст:';
+    const res = await callTelegram('sendMessage', {
+      chat_id: group,
+      message_thread_id: thread,
+      text: `${head}\n\n${clientText}`,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      disable_notification: true,
+    });
+    if (!res.ok) console.error('[NOTIFY] mirrorToClientTopic failed:', res.description);
+    return res.ok;
+  } catch (e) {
+    console.error('[NOTIFY] mirrorToClientTopic failed:', e);
+    return false;
+  }
+}
+
 const STATUS_MESSAGES: Record<string, (ref: string, reason: string | null) => string> = {
   confirmed: (ref) =>
     `✅ <b>Бронирование подтверждено!</b>\n\nНомер: <b>#${ref}</b>\n\nЖдём вас! Если планы изменятся, отмените бронь в личном кабинете или напишите нам.`,
@@ -146,9 +212,6 @@ export async function notifyClientBookingDates(
       .single();
     if (!booking?.user_id) return false;
 
-    const chatId = await resolveClientTelegramId(db, booking.user_id as string);
-    if (!chatId) return false;
-
     const statusLine =
       booking.status === 'confirmed' ? 'Бронь остаётся подтверждённой.' : 'Заявка ждёт подтверждения.';
     const text =
@@ -157,7 +220,10 @@ export async function notifyClientBookingDates(
       `Было: ${fmtDate(oldDates.start)} - ${fmtDate(oldDates.end)}\n` +
       `Стало: <b>${fmtDate(newDates.start)} - ${fmtDate(newDates.end)}</b>\n\n` +
       `${statusLine} Если даты не подходят, напишите нам.`;
-    return await sendTelegramDM(chatId, text);
+    const chatId = await resolveClientTelegramId(db, booking.user_id as string);
+    const delivered = chatId ? await sendTelegramDM(chatId, text) : false;
+    await mirrorToClientTopic(db, booking.user_id as string, text, delivered);
+    return delivered;
   } catch (e) {
     console.error('[NOTIFY] notifyClientBookingDates failed:', e);
     return false;
@@ -187,10 +253,12 @@ export async function notifyClientBookingStatus(
       .single();
     if (!booking?.user_id) return false;
 
+    const text = buildMessage(shortRef(bookingId), reason);
     const chatId = await resolveClientTelegramId(db, booking.user_id as string);
-    if (!chatId) return false;
-
-    return await sendTelegramDM(chatId, buildMessage(shortRef(bookingId), reason));
+    const delivered = chatId ? await sendTelegramDM(chatId, text) : false;
+    // Copy into the client's topic in the admin group (history in one place).
+    await mirrorToClientTopic(db, booking.user_id as string, text, delivered);
+    return delivered;
   } catch (e) {
     console.error('[NOTIFY] notifyClientBookingStatus failed:', e);
     return false;
