@@ -253,7 +253,7 @@
     "benefit3": "one tap, no phone number needed",
     "button": "Connect Telegram",
     "done": "I connected it, refresh",
-    "hint": "Our bot will open. Tap Start there, then come back and tap refresh.",
+    "hint": "Telegram will open. Tap Start in the bot and come back here, this box will disappear by itself. If it does not, tap refresh.",
     "error": "Could not open Telegram. Refresh the page and try again."
   }
 }

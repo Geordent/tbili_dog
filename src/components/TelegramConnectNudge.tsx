@@ -8,9 +8,10 @@
 // Shown in the cabinet (until linked) and right after a booking request.
 // ============================================
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Send, Loader2, RefreshCw } from 'lucide-react';
+import { isMobileUserAgent, telegramAppLink } from '@/lib/telegram-link';
 
 export default function TelegramConnectNudge({
   variant = 'banner',
@@ -25,20 +26,54 @@ export default function TelegramConnectNudge({
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState('');
 
+  // Back from Telegram: re-read the profile so the nudge disappears by itself.
+  useEffect(() => {
+    if (!opened || !onLinked) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') onLinked();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [opened, onLinked]);
+
   const connect = async () => {
     if (busy) return;
     setBusy(true);
     setError('');
+    const mobile = isMobileUserAgent(navigator.userAgent);
+    // Desktop: open the tab right away (inside the click) so it is not
+    // blocked as a popup and the user sees it immediately; fill it in after
+    // the link arrives.
+    const tab = mobile ? null : window.open('', '_blank');
     try {
       const res = await fetch('/api/telegram/connect');
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.url) {
-        window.open(data.url, '_blank', 'noopener,noreferrer');
-        setOpened(true);
+      if (!res.ok || !data.url) throw new Error('no link');
+      setOpened(true);
+      if (mobile) {
+        // Phone: straight into the Telegram app. If it is not installed the
+        // page stays visible, then fall back to the web link.
+        const app = telegramAppLink(data.url);
+        if (app) {
+          window.location.href = app;
+          setTimeout(() => {
+            if (document.visibilityState === 'visible') window.location.href = data.url;
+          }, 1500);
+        } else {
+          window.location.href = data.url;
+        }
+      } else if (tab) {
+        tab.opener = null;
+        tab.location.href = data.url;
       } else {
-        setError(t('error'));
+        window.open(data.url, '_blank', 'noopener,noreferrer');
       }
     } catch {
+      tab?.close();
       setError(t('error'));
     } finally {
       setBusy(false);
