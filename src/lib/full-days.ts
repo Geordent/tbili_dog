@@ -71,14 +71,14 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/** "10.05, 11.05, 12.05" -> "10.05–12.05" for consecutive runs. */
+/** "10.05, 11.05, 12.05" -> "10.05-12.05" for consecutive runs. */
 export function compactDays(days: string[]): string {
   const parts: string[] = [];
   let i = 0;
   while (i < days.length) {
     let j = i;
     while (j + 1 < days.length && format(addDays(parseISO(days[j]), 1), 'yyyy-MM-dd') === days[j + 1]) j++;
-    parts.push(i === j ? fmt(days[i]) : `${fmt(days[i])}–${fmt(days[j])}`);
+    parts.push(i === j ? fmt(days[i]) : `${fmt(days[i])}-${fmt(days[j])}`);
     i = j + 1;
   }
   return parts.join(', ');
@@ -129,7 +129,7 @@ export async function reportWaitingOnFullDays(db: SupabaseClient, bookingId: str
       .slice(0, 10)
       .map(
         (w) =>
-          `• #${w.id.slice(0, 8).toUpperCase()} ${escapeHtml(w.clientName || 'клиент')}, ${fmt(w.start_date)}–${fmt(w.end_date)}`
+          `• #${w.id.slice(0, 8).toUpperCase()} ${escapeHtml(w.clientName || 'клиент')}, ${fmt(w.start_date)}-${fmt(w.end_date)}`
       );
     if (waiting.length > 10) lines.push(`• …и ещё ${waiting.length - 10}`);
     const text =

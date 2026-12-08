@@ -34,8 +34,8 @@ describe('fullDaysAndWaiting', () => {
 
 describe('compactDays', () => {
   it('joins consecutive days into ranges', () => {
-    expect(compactDays(['2031-05-10', '2031-05-11', '2031-05-12', '2031-05-15'])).toBe('10.05–12.05, 15.05');
-    expect(compactDays(['2031-12-31', '2032-01-01'])).toBe('31.12–01.01');
+    expect(compactDays(['2031-05-10', '2031-05-11', '2031-05-12', '2031-05-15'])).toBe('10.05-12.05, 15.05');
+    expect(compactDays(['2031-12-31', '2032-01-01'])).toBe('31.12-01.01');
     expect(compactDays([])).toBe('');
   });
 });

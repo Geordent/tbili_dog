@@ -154,8 +154,8 @@ export async function notifyClientBookingDates(
     const text =
       `📅 <b>Даты брони изменены</b>\n\n` +
       `Номер: <b>#${shortRef(bookingId)}</b>\n` +
-      `Было: ${fmtDate(oldDates.start)} — ${fmtDate(oldDates.end)}\n` +
-      `Стало: <b>${fmtDate(newDates.start)} — ${fmtDate(newDates.end)}</b>\n\n` +
+      `Было: ${fmtDate(oldDates.start)} - ${fmtDate(oldDates.end)}\n` +
+      `Стало: <b>${fmtDate(newDates.start)} - ${fmtDate(newDates.end)}</b>\n\n` +
       `${statusLine} Если даты не подходят, напишите нам.`;
     return await sendTelegramDM(chatId, text);
   } catch (e) {
