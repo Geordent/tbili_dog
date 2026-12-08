@@ -34,7 +34,7 @@ export default function AnnouncementMarquee({ text }: { text: string }) {
           <span
             key={i}
             aria-hidden={i === 1}
-            className="font-script text-xl sm:text-2xl text-orange-600 whitespace-nowrap min-w-[42rem] flex items-center"
+            className="font-script text-xl sm:text-2xl text-gray-800 whitespace-nowrap min-w-[42rem] flex items-center"
           >
             {items.map((t, j) => (
               <span key={j} className="flex items-center gap-6 pr-6">

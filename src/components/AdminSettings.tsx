@@ -4,7 +4,7 @@
 // AdminSettings — edit prices, discounts, capacity, contacts
 // ============================================
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users, CalendarDays, Star, BookOpen } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import PricePeriodsAdmin from '@/components/PricePeriodsAdmin';
@@ -45,6 +45,8 @@ const SERVICE_LABELS: Record<ServiceId, string> = {
 // badge layout. Enough for a short multilingual announcement, short enough not
 // to break the badge on mobile.
 const ANNOUNCEMENT_MAX = 250; // ticker on the landing, long texts fit
+// Quick-insert emoji for the announcement (any emoji can also be pasted).
+const ANNOUNCEMENT_EMOJI = ['🐾', '🐶', '🐕', '❤️', '🎄', '🎅', '❄️', '🎁', '🎉', '☀️', '🏖️', '🌸', '🍂', '🎃', '🔥', '⭐', '✅', '📅', '📞', '💬'];
 
 interface AdminItem {
   profileId: string;
@@ -76,6 +78,25 @@ export default function AdminSettings({
       price_from: Boolean(s.price_from),
     }))
   );
+  const announcementRef = useRef<HTMLTextAreaElement>(null);
+
+  /** Insert an emoji at the cursor in the announcement (within the limit). */
+  const insertEmoji = (emoji: string) => {
+    const el = announcementRef.current;
+    setSettings((p) => {
+      const cur = p.announcement ?? '';
+      const start = el?.selectionStart ?? cur.length;
+      const end = el?.selectionEnd ?? cur.length;
+      const next = cur.slice(0, start) + emoji + cur.slice(end);
+      if (next.length > ANNOUNCEMENT_MAX) return p;
+      requestAnimationFrame(() => {
+        el?.focus();
+        el?.setSelectionRange(start + emoji.length, start + emoji.length);
+      });
+      return { ...p, announcement: next };
+    });
+  };
+
   const [settings, setSettings] = useState<SettingsRow>({
     week_discount: Number(initialSettings?.week_discount ?? 10),
     second_pet_discount: Number(initialSettings?.second_pet_discount ?? 15),
@@ -434,6 +455,7 @@ export default function AdminSettings({
             Бежит строкой в шапке главной страницы, останавливается при наведении или касании. Оставьте пустым, чтобы скрыть.
           </p>
           <textarea
+            ref={announcementRef}
             value={settings.announcement ?? ''}
             onChange={(e) =>
               setSettings((p) => ({
@@ -446,8 +468,23 @@ export default function AdminSettings({
             placeholder="Напр.: Открыта запись на февраль, осталось 2 места 🐾"
             className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-orange-300 outline-none resize-none"
           />
-          <div className="mt-1 text-right text-xs text-gray-400">
-            {(settings.announcement ?? '').length}/{ANNOUNCEMENT_MAX}
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            <span className="text-xs text-gray-400 mr-1">Эмодзи:</span>
+            {ANNOUNCEMENT_EMOJI.map((e) => (
+              <button
+                key={e}
+                type="button"
+                onClick={() => insertEmoji(e)}
+                title="Вставить"
+                className="w-8 h-8 rounded-lg hover:bg-orange-50 text-lg leading-none"
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 flex justify-between text-xs text-gray-400">
+            <span>Любой эмодзи можно и вставить из Telegram (скопировать и вставить).</span>
+            <span>{(settings.announcement ?? '').length}/{ANNOUNCEMENT_MAX}</span>
           </div>
         </section>
 
