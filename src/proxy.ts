@@ -1,5 +1,5 @@
 // ============================================
-// Next.js Middleware
+// Next.js Proxy (was middleware.ts; renamed in Next 16, same behaviour)
 // Handles i18n routing and Supabase auth session refresh
 // ============================================
 
@@ -8,10 +8,10 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { routing } from './i18n/routing';
 
-// Create the i18n middleware
+// i18n handler from next-intl (its API is still called "middleware")
 const intlMiddleware = createMiddleware(routing);
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   // First, handle Supabase auth session refresh
   let supabaseResponse = NextResponse.next({
     request,

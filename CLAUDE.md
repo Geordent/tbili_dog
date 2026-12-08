@@ -43,6 +43,5 @@ npx tsc --noEmit && npm run lint && npm test && npm run build
 - Защита форм сделана (`src/lib/form-guard.ts`, миграция 025, BotID). Регистрацию ботами пока не ограничивает ничего, кроме Supabase; план: hCaptcha в Supabase Auth (Cloudflare Turnstile не подходит из-за России).
 - Регистрация по email идёт без подтверждения (в Supabase выключено «Confirm email»). Сброс пароля по почте ждёт своего SMTP, пока пароль задаёт админ в `/admin/clients`.
 - Клиент для заявки определяется в `src/lib/client-profile.ts`: вошедший всегда в свой профиль, гость с телефоном зарегистрированного аккаунта получает отказ.
-- `middleware.ts` в Next 16 нужно переименовать в `proxy.ts`.
 
 Подробности: `README.md`, `docs/*.md`.
