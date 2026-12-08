@@ -16,6 +16,7 @@ import { Link } from '@/i18n/routing';
 import { getPricingConfig, getAppSettings, getServices, getReviews, getPricePeriods, type AppSettings, type ServiceRow, type ReviewRow } from '@/lib/settings';
 import type { PricePeriod } from '@/lib/pricing-calc';
 import type { PricingConfig } from '@/config/pricing';
+import FloatingTelegram from '@/components/FloatingTelegram';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -522,17 +523,7 @@ function HomePageContent({
       {/* ============================================ */}
       {/* FLOATING TELEGRAM BUTTON (FAB) */}
       {/* ============================================ */}
-      <a
-        href={TELEGRAM_BOT_LINK}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="fixed bottom-6 right-6 z-50 flex items-center justify-center w-14 h-14 bg-[#229ED9] hover:bg-[#1a8bc7] rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-110 group"
-        aria-label="Contact us on Telegram"
-      >
-        <Send className="w-6 h-6 text-white group-hover:rotate-12 transition-transform" />
-        {/* Pulse animation */}
-        <span className="absolute inset-0 rounded-full bg-[#229ED9] animate-ping opacity-25"></span>
-      </a>
+      <FloatingTelegram href={TELEGRAM_BOT_LINK} label={t('floatingTelegram')} />
     </div>
   );
 }
