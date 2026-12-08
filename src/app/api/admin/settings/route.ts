@@ -40,7 +40,7 @@ const settingsSchema = z.object({
     // Global pricing mode. Defaulted for backward compatibility.
     pricing_mode: z.enum(['fixed', 'on_request']).default('fixed'),
     // Landing hero announcement. Capped so it never breaks the badge layout.
-    announcement: z.string().max(120).default(''),
+    announcement: z.string().max(250).default(''), // shown as a ticker on the landing
   }),
 });
 
