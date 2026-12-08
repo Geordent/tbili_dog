@@ -481,7 +481,7 @@ export default function BookingForm({
           )}
           <p className="text-sm text-orange-800">
             <strong>{t('success.dates')}:</strong>{' '}
-            {dateRange?.from && format(dateRange.from, 'd MMMM', { locale: dateLocale })} —{' '}
+            {dateRange?.from && format(dateRange.from, 'd MMMM', { locale: dateLocale })} -{' '}
             {dateRange?.to && format(dateRange.to, 'd MMMM yyyy', { locale: dateLocale })}
           </p>
           <p className="text-sm text-orange-800 mt-1">
@@ -525,7 +525,7 @@ export default function BookingForm({
             </div>
             <div>
               <h3 className="font-bold text-gray-900">{t('booking.selectDates')}</h3>
-              <p className="text-sm text-gray-500">{t('booking.checkIn')} — {t('booking.checkOut')}</p>
+              <p className="text-sm text-gray-500">{t('booking.checkIn')} - {t('booking.checkOut')}</p>
             </div>
           </div>
 
@@ -557,7 +557,7 @@ export default function BookingForm({
               <div className="flex items-center justify-between text-sm">
                 <span className="text-gray-600">
                   {dateRange.to
-                    ? `${format(dateRange.from, 'd MMM', { locale: dateLocale })} — ${format(dateRange.to, 'd MMM', { locale: dateLocale })}`
+                    ? `${format(dateRange.from, 'd MMM', { locale: dateLocale })} - ${format(dateRange.to, 'd MMM', { locale: dateLocale })}`
                     : format(dateRange.from, 'd MMMM yyyy', { locale: dateLocale })}
                 </span>
                 {priceCalculation && (
@@ -672,7 +672,7 @@ export default function BookingForm({
                 >
                   {userPets.map((pet) => (
                     <option key={pet.id} value={pet.id}>
-                      {pet.name} {pet.breed ? `(${pet.breed})` : ''} {pet.age ? `— ${pet.age} ${t('dashboard.years')}` : ''}
+                      {pet.name} {pet.breed ? `(${pet.breed})` : ''} {pet.age ? `, ${pet.age} ${t('dashboard.years')}` : ''}
                     </option>
                   ))}
                   <option value="new">+ {t('dashboard.addPet')}</option>
@@ -914,10 +914,10 @@ export default function BookingForm({
                 </p>
                 <p className="text-xs text-gray-500 mt-1">
                   {locale === 'en'
-                    ? "Leave a request — we'll contact you to confirm the price"
+                    ? "Leave a request and we'll contact you to confirm the price"
                     : locale === 'ru'
-                    ? 'Оставьте заявку — мы свяжемся для уточнения цены'
-                    : 'დატოვეთ განაცხადი — დაგიკავშირდებით ფასის დასაზუსტებლად'}
+                    ? 'Оставьте заявку, и мы свяжемся для уточнения цены'
+                    : 'დატოვეთ განაცხადი და დაგიკავშირდებით ფასის დასაზუსტებლად'}
                 </p>
               </div>
             ) : (

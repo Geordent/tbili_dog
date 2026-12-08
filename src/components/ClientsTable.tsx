@@ -62,7 +62,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 function fmtDate(value: string | null): string {
-  if (!value) return '—';
+  if (!value) return '-';
   try {
     return format(parseISO(value), 'dd.MM.yyyy');
   } catch {
@@ -246,7 +246,7 @@ export default function ClientsTable({
                               className="flex flex-wrap items-center justify-between gap-2 text-sm border border-gray-100 rounded-lg px-3 py-2"
                             >
                               <span className="text-gray-700">
-                                {fmtDate(b.startDate)} — {fmtDate(b.endDate)}
+                                {fmtDate(b.startDate)} - {fmtDate(b.endDate)}
                               </span>
                               <span className="text-gray-500">
                                 {SERVICE_LABELS[b.service] || b.service}

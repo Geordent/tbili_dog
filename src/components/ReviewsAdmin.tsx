@@ -159,7 +159,7 @@ export default function ReviewsAdmin({ initialReviews }: { initialReviews: Revie
       <section className="bg-white rounded-3xl shadow-lg p-6">
         <h2 className="font-semibold text-gray-900 mb-4">Отзывы ({reviews.length})</h2>
         {reviews.length === 0 ? (
-          <p className="text-sm text-gray-400">Пока нет отзывов. Добавь первый — скопируй с Google/Яндекс Карт.</p>
+          <p className="text-sm text-gray-400">Пока нет отзывов. Добавь первый, скопируй с Google/Яндекс Карт.</p>
         ) : (
           <ul className="space-y-3">
             {reviews.map((r) => (

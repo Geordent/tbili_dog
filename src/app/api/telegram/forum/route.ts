@@ -733,7 +733,7 @@ bot.command('start', async (ctx) => {
         `✅ *Уведомления подключены\\!*\n\n` +
         `Привет, ${escapeMarkdown(profile.full_name || firstName)}\\!\n\n` +
         `Теперь вы будете получать уведомления о бронированиях прямо сюда\\.\n\n` +
-        `📝 Также вы можете написать нам любой вопрос — мы ответим в ближайшее время\\.`,
+        `📝 Также вы можете написать нам любой вопрос, мы ответим в ближайшее время\\.`,
         {
           parse_mode: 'MarkdownV2',
           reply_markup: { remove_keyboard: true },
@@ -1308,7 +1308,7 @@ bot.on('callback_query:data', async (ctx) => {
         `👤 <b>Клиент:</b> ${profile?.full_name || 'Unknown'}\n` +
         `📱 <b>Телефон:</b> ${phoneDisplay}\n` +
         `🐕 <b>Питомец:</b> ${pet?.name || '-'} (${pet?.breed || 'порода не указана'})\n` +
-        `📅 <b>Даты:</b> ${format(parseISO(booking.start_date), 'dd.MM.yyyy')} — ${format(parseISO(booking.end_date), 'dd.MM.yyyy')}\n` +
+        `📅 <b>Даты:</b> ${format(parseISO(booking.start_date), 'dd.MM.yyyy')} - ${format(parseISO(booking.end_date), 'dd.MM.yyyy')}\n` +
         `🛎 <b>Услуга:</b> ${booking.service_type}\n` +
         `💰 <b>Сумма:</b> ${booking.total_price} GEL\n` +
         `📊 <b>Статус:</b> ${statusText[booking.status] || booking.status}\n` +
@@ -1621,7 +1621,7 @@ bot.on('callback_query:data', async (ctx) => {
       // Dates are required to occupy the calendar.
       if (!lead.start_date || !lead.end_date) {
         await ctx.reply(
-          '⚠️ В заявке нет дат — уточните их у клиента и оформите бронь вручную.',
+          '⚠️ В заявке нет дат. Уточните их у клиента и оформите бронь вручную.',
           { message_thread_id: leadThreadId }
         );
         return;
@@ -1715,9 +1715,9 @@ bot.on('callback_query:data', async (ctx) => {
         const noSpots = msg.includes('not available') || msg.includes('заняты');
         await ctx.reply(
           closed
-            ? '❌ На эти даты приём закрыт — бронь не оформлена. Откройте даты в /admin/bookings. Заявка осталась открытой.'
+            ? '❌ На эти даты приём закрыт, бронь не оформлена. Откройте даты в /admin/bookings. Заявка осталась открытой.'
             : noSpots
-              ? '❌ На эти даты нет свободных мест — бронь не оформлена. Заявка осталась открытой.'
+              ? '❌ На эти даты нет свободных мест, бронь не оформлена. Заявка осталась открытой.'
               : '❌ Не удалось создать бронь',
           { message_thread_id: leadThreadId }
         );
@@ -1731,11 +1731,11 @@ bot.on('callback_query:data', async (ctx) => {
       const originalText = ctx.callbackQuery.message?.text || 'Заявка';
       try {
         await ctx.editMessageText(
-          originalText + `\n\n✅ ОФОРМЛЕНО В БРОНЬ #${ref} — даты заняты в календаре`,
+          originalText + `\n\n✅ ОФОРМЛЕНО В БРОНЬ #${ref}, даты заняты в календаре`,
           { reply_markup: undefined }
         );
       } catch {
-        await ctx.reply(`✅ Бронь оформлена #${ref} — даты заняты`, {
+        await ctx.reply(`✅ Бронь оформлена #${ref}, даты заняты`, {
           message_thread_id: leadThreadId,
         });
       }

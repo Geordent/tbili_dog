@@ -324,7 +324,7 @@ ${petLine ? petLine + '\n' : ''}
 🛎️ *Услуги:*
 ${servicesLine}
 
-📅 *Даты:* ${esc(fmtDate(data.startDate))} — ${esc(fmtDate(data.endDate))}
+📅 *Даты:* ${esc(fmtDate(data.startDate))} \- ${esc(fmtDate(data.endDate))}
 ${priceLine}
 ${data.notes ? `\n💬 *Комментарий:* ${esc(data.notes)}` : ''}`;
 

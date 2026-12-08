@@ -1,9 +1,9 @@
 {
   "meta": {
     "title": "Dog Boarding in Tbilisi | TbiliDog",
-    "description": "Home-style dog boarding in Tbilisi, Georgia. No cages, 3 walks a day, daily photo reports, 24/7 care. We work directly — no middlemen. Book online.",
+    "description": "Home-style dog boarding in Tbilisi, Georgia. No cages, 3 walks a day, daily photo reports, 24/7 care. We work directly, no middlemen. Book online.",
     "keywords": "dog boarding Tbilisi, home dog boarding, pet sitting Tbilisi, pet sitter, dog sitter, dog daycare, Georgia",
-    "ogTitle": "TbiliDog — Home Dog Boarding in Tbilisi",
+    "ogTitle": "TbiliDog: Home Dog Boarding in Tbilisi",
     "ogDescription": "Pet boarding with a home atmosphere. Book a spot for your pet!"
   },
   "common": {
@@ -34,7 +34,7 @@
     "badge": "Accepting bookings for January",
     "title": "Cozy home boarding for",
     "titleHighlight": "your pet",
-    "subtitle": "Home dog boarding in Tbilisi — care for your pet, just like home.",
+    "subtitle": "Home dog boarding in Tbilisi. We care for your pet just like at home.",
     "ctaPrimary": "Book now",
     "ctaSecondary": "Message on Telegram",
     "trustBadges": {
@@ -45,13 +45,13 @@
     }
   },
   "about": {
-    "text1": "Choosing where to leave your pet is never easy — it means trusting a close family member to other people. With us, you can be sure your pet stays in the same caring environment as at home. A familiar daily routine (walks, play, meals and sleep) makes individual home boarding more appealing for many owners than hotels that keep dozens of animals at once.",
-    "text2": "Before the stay, you can meet us in person on a joint walk — it helps build your pet's trust and ease any worry. And most importantly: our prices stay comfortable because we work without intermediaries.",
+    "text1": "Choosing where to leave your pet is never easy, because it means trusting a close family member to other people. With us, you can be sure your pet stays in the same caring environment as at home. A familiar daily routine (walks, play, meals and sleep) makes individual home boarding more appealing for many owners than hotels that keep dozens of animals at once.",
+    "text2": "Before the stay, you can meet us in person on a joint walk. It helps build your pet's trust and ease any worry. And most importantly: our prices stay comfortable because we work without intermediaries.",
     "signature": "With care, TbiliDog"
   },
   "booking": {
     "title": "Book a spot",
-    "subtitle": "Select dates and fill out the form — we'll contact you for confirmation",
+    "subtitle": "Select dates and fill out the form, and we'll contact you for confirmation",
     "selectDates": "Select dates",
     "checkIn": "Check-in",
     "checkOut": "Check-out",
@@ -81,7 +81,7 @@
   "services": {
     "hotel": {
       "name": "Boarding",
-      "description": "Full boarding with 3 walks per day, meals included"
+      "description": "Full boarding with 3 walks per day"
     },
     "daycare": {
       "name": "Day Care",
@@ -120,19 +120,19 @@
     "subtitle": "We create a home atmosphere for every pet",
     "homeComfort": {
       "title": "Home Comfort",
-      "description": "No cages — just open space and genuine human attention"
+      "description": "No cages, just open space and genuine human attention"
     },
     "natureWalks": {
       "title": "Walks in the Parks",
-      "description": "Walks every morning and evening, at least an hour in scenic parks — longer for active dogs. A midday walk if needed. Always on a leash; off-leash running only in fenced dog areas."
+      "description": "Walks every morning and evening, at least an hour in scenic parks, longer for active dogs. A midday walk if needed. Always on a leash; off-leash running only in fenced dog areas."
     },
     "dailyPhotos": {
       "title": "Daily Photos",
-      "description": "Daily photo and video reports in Telegram — you always know how your pet is doing"
+      "description": "Daily photo and video reports in Telegram, so you always know how your pet is doing"
     },
     "trainer": {
       "title": "Professional Dog Trainer",
-      "description": "Our team includes an experienced dog trainer. If your pet needs behaviour correction, we can arrange individual sessions right during the stay — and you can watch the process live, in real time."
+      "description": "Our team includes an experienced dog trainer. If your pet needs behaviour correction, we can arrange individual sessions right during the stay, and you can watch the process live, in real time."
     }
   },
   "howItWorks": {
@@ -152,7 +152,7 @@
     "subtitle": "What our guests' owners say"
   },
   "footer": {
-    "description": "TbiliDog — home-style dog boarding in Tbilisi. No cages, 3 walks a day and daily photo updates. We work directly, with no middlemen — fair prices and an individual approach to every pet.",
+    "description": "TbiliDog: home-style dog boarding in Tbilisi. No cages, 3 walks a day and daily photo updates. We work directly, with no middlemen, so fair prices and an individual approach to every pet.",
     "contacts": "Contacts",
     "hours": "Working hours",
     "checkInHours": "Check-in: 10:00 - 20:00",

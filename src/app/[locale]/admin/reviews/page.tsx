@@ -63,7 +63,7 @@ export default async function AdminReviewsPage({ params }: PageProps) {
           </div>
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900">Отзывы клиентов</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Скопируй лучшие отзывы с Google/Яндекс Карт — они появятся лентой на главной
+            Скопируй лучшие отзывы с Google/Яндекс Карт, они появятся лентой на главной
           </p>
         </div>
 

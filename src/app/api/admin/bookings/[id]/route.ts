@@ -114,7 +114,7 @@ export async function PATCH(
     const onlyNote = Object.keys(update).every((k) => k === 'notes');
     if (!onlyNote) {
       return NextResponse.json(
-        { error: 'Прошедший заказ — можно изменить только заметку' },
+        { error: 'Прошедший заказ: можно изменить только заметку' },
         { status: 409 }
       );
     }
@@ -151,7 +151,7 @@ export async function PATCH(
   }
   if (!updated || updated.length === 0) {
     return NextResponse.json(
-      { error: 'Бронь была изменена в другом окне — обновите страницу' },
+      { error: 'Бронь была изменена в другом окне. Обновите страницу' },
       { status: 409 }
     );
   }

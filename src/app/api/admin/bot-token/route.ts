@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
       chat_id: chatId,
       text:
         `🔑 Токен бота @${result.botUsername} заменён через админку сайта.\n` +
-        `Кто: ${admin.fullName || 'администратор'}\nВебхук: ${result.webhookUrl ?? '—'}` +
+        `Кто: ${admin.fullName || 'администратор'}\nВебхук: ${result.webhookUrl ?? 'нет'}` +
         (result.warning ? `\n⚠️ ${result.warning}` : ''),
       ...(Number.isFinite(thread) && thread > 0 ? { message_thread_id: thread } : {}),
     });

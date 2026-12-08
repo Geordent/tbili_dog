@@ -658,10 +658,10 @@ export default function BookingsCalendar() {
                       <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-gray-500 mt-0.5">
                         {b.profiles?.phone && <span className="inline-flex items-center gap-1"><Phone className="w-3 h-3" />{b.profiles.phone}</span>}
                         {b.profiles?.telegram_username && <span className="inline-flex items-center gap-1"><Send className="w-3 h-3" />@{b.profiles.telegram_username.replace(/^@/, '')}</span>}
-                        <span className="inline-flex items-center gap-1"><PawPrint className="w-3 h-3" />{b.pets?.name || '—'}{b.pets?.breed ? ` · ${b.pets.breed}` : ''}</span>
+                        <span className="inline-flex items-center gap-1"><PawPrint className="w-3 h-3" />{b.pets?.name || '-'}{b.pets?.breed ? ` · ${b.pets.breed}` : ''}</span>
                       </div>
                       <p className="text-xs text-gray-500 mt-1">
-                        {format(parseISO(b.start_date), 'dd.MM.yyyy')} — {format(parseISO(b.end_date), 'dd.MM.yyyy')} · {SERVICE_LABELS[b.service_type] || b.service_type}
+                        {format(parseISO(b.start_date), 'dd.MM.yyyy')} - {format(parseISO(b.end_date), 'dd.MM.yyyy')} · {SERVICE_LABELS[b.service_type] || b.service_type}
                       </p>
                       {b.notes && <p className="text-xs text-gray-400 mt-1">💬 {b.notes}</p>}
 
@@ -686,7 +686,7 @@ export default function BookingsCalendar() {
                           ) : (
                             <div className="flex items-center justify-between w-full">
                               <span className="text-xs text-gray-400">
-                                {completed ? 'Завершено' : 'Прошедший заказ'} — только просмотр
+                                {completed ? 'Завершено' : 'Прошедший заказ'}, только просмотр
                               </span>
                               <button type="button" disabled={busy}
                                 onClick={() => { setNoteEditId(b.id); setNoteDraft(b.notes || ''); }}
