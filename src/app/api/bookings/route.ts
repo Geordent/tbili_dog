@@ -16,6 +16,7 @@ import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 import { alertAdmin } from '@/lib/alert';
 import { callTelegram } from '@/lib/bot-token';
+import { resolveClientProfile, sessionUserId } from '@/lib/client-profile';
 import {
   fakeRef,
   findOpenDuplicate,
@@ -429,63 +430,19 @@ export async function POST(request: NextRequest) {
     }
 
     // ============================================
-    // CHECK FOR EXISTING PROFILE BY PHONE
+    // CLIENT PROFILE
     // ============================================
 
-    let profileId: string;
-
-    const { data: existingProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('id, auth_user_id')
-      .eq('phone', data.phone)
-      .single();
-
-    if (existingProfile) {
-      // Only update the name for GUEST profiles (no linked auth account).
-      // Never let an anonymous booking rename a registered user's profile just
-      // by knowing their phone number.
-      if (!existingProfile.auth_user_id) {
-        await supabaseAdmin
-          .from('profiles')
-          .update({ full_name: data.fullName })
-          .eq('id', existingProfile.id);
-      }
-
-      profileId = existingProfile.id;
-    } else {
-      // Create new guest profile (no auth_user_id for guests)
-      const { data: newProfile, error: profileError } = await supabaseAdmin
-        .from('profiles')
-        .insert({
-          full_name: data.fullName,
-          phone: data.phone,
-          // No auth_user_id for guest bookings - will be linked if user registers later
-        })
-        .select()
-        .single();
-
-      if (profileError || !newProfile) {
-        // A concurrent first-time booking with the same phone may have won the
-        // UNIQUE(phone) insert between our SELECT and this INSERT. Re-fetch and
-        // reuse that profile instead of failing the booking.
-        const { data: raced } = await supabaseAdmin
-          .from('profiles')
-          .select('id')
-          .eq('phone', data.phone)
-          .maybeSingle();
-        if (raced) {
-          profileId = raced.id;
-        } else {
-          console.error('Profile creation error:', profileError);
-          return NextResponse.json(
-            { error: 'Failed to create profile' },
-            { status: 500 }
-          );
-        }
-      } else {
-        profileId = newProfile.id;
-      }
+    // Signed in -> the account's own profile; guest -> a guest profile by
+    // phone, never a registered account's (src/lib/client-profile.ts).
+    const resolved = await resolveClientProfile(supabaseAdmin, await sessionUserId(), {
+      fullName: data.fullName,
+      phone: data.phone,
+    });
+    if (!resolved.ok) {
+      return NextResponse.json({ error: resolved.error }, { status: resolved.status });
     }
+    const profileId = resolved.profileId;
 
     // ============================================
     // CHECK FOR EXISTING PET OR CREATE NEW
