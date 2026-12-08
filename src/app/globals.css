@@ -433,3 +433,33 @@ input[type="number"]::-webkit-outer-spin-button {
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
+
+/* ============================================
+   ANNOUNCEMENT TICKER (landing, AnnouncementMarquee)
+   ============================================ */
+@keyframes announcement-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.announcement-track {
+  animation-name: announcement-scroll;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+/* Stop on mouse hover and when tapped (data-paused toggled by a tap). */
+.announcement-marquee:hover .announcement-track,
+.announcement-marquee[data-paused='true'] .announcement-track {
+  animation-play-state: paused;
+}
+.announcement-marquee { cursor: pointer; }
+/* Reduced motion: static, wrapping text, the duplicate hidden. */
+@media (prefers-reduced-motion: reduce) {
+  .announcement-track {
+    animation: none;
+    width: auto;
+    white-space: normal;
+  }
+  .announcement-track > span { white-space: normal; }
+  .announcement-track > span[aria-hidden='true'] { display: none; }
+  .announcement-marquee { border-radius: 1.5rem; }
+}

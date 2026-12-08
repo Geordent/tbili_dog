@@ -44,7 +44,7 @@ const SERVICE_LABELS: Record<ServiceId, string> = {
 // Keep in sync with the server-side cap (admin/settings route) and the hero
 // badge layout. Enough for a short multilingual announcement, short enough not
 // to break the badge on mobile.
-const ANNOUNCEMENT_MAX = 120;
+const ANNOUNCEMENT_MAX = 250; // ticker on the landing, long texts fit
 
 interface AdminItem {
   profileId: string;
@@ -431,7 +431,7 @@ export default function AdminSettings({
         <section className="bg-white rounded-3xl shadow-lg p-6 mb-6">
           <h2 className="font-semibold text-gray-900 mb-1">Объявление на сайте</h2>
           <p className="text-xs text-gray-400 mb-4">
-            Показывается плашкой в шапке главной страницы. Оставьте пустым, чтобы скрыть.
+            Бежит строкой в шапке главной страницы, останавливается при наведении или касании. Оставьте пустым, чтобы скрыть.
           </p>
           <textarea
             value={settings.announcement ?? ''}
