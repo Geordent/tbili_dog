@@ -11,6 +11,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useRouter } from '@/i18n/routing';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { signUpSchema, type SignUpData } from '@/lib/validations';
+import { authErrorKey } from '@/lib/auth-errors';
 import { Mail, Lock, User, Phone, Loader2, AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export default function RegisterPage() {
@@ -35,12 +36,15 @@ export default function RegisterPage() {
 
     try {
       const supabase = createSupabaseBrowser();
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
 
       // Sign up with email/password
       const { data: authData, error: authError } = await supabase.auth.signUp({
         email: data.email,
         password: data.password,
         options: {
+          // Used only while "Confirm email" is on in Supabase.
+          emailRedirectTo: `${siteUrl}/auth/callback?next=/dashboard`,
           data: {
             full_name: data.fullName,
             phone: data.phone,
@@ -49,15 +53,28 @@ export default function RegisterPage() {
       });
 
       if (authError) {
-        setError(authError.message);
+        setError(t(`authErrors.${authErrorKey(authError)}`));
         return;
       }
 
-      // Profile will be created via trigger or on first login
-      // The auth callback will handle profile creation
+      // With email confirmation on, Supabase hides an existing address by
+      // returning a user without identities (and sends nothing).
+      if (authData.user && authData.user.identities?.length === 0) {
+        setError(t('authErrors.emailTaken'));
+        return;
+      }
 
+      // "Confirm email" off in Supabase: the user is signed in right away.
+      // The dashboard creates the profile (name + phone from the form).
+      if (authData.session) {
+        router.push('/dashboard');
+        router.refresh();
+        return;
+      }
+
+      // Confirmation on: ask to click the link in the email.
       setSuccess(true);
-    } catch (err) {
+    } catch {
       setError(t('errors.somethingWrong'));
     } finally {
       setIsLoading(false);
@@ -108,7 +125,7 @@ export default function RegisterPage() {
               {t('auth.signUp')} ✓
             </h1>
             <p className="text-gray-600 mb-6">
-              Check your email for a confirmation link to complete your registration.
+              {t('authErrors.checkEmail')}
             </p>
             <Link
               href="/auth/login"
