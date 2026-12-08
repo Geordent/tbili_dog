@@ -10,7 +10,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { X, Sunrise, Moon } from 'lucide-react';
+import { X, Sun as SunIcon, Moon } from 'lucide-react';
 import {
   type VisitSlot,
   DAY_START_MIN,
@@ -56,6 +56,38 @@ function arcPath(s: number, e: number, r: number): string {
   const p2 = pointAt(e, r);
   const large = e - s > 360 ? 1 : 0;
   return `M ${p1.x} ${p1.y} A ${r} ${r} 0 ${large} 1 ${p2.x} ${p2.y}`;
+}
+
+function Sun({ x, y, r }: { x: number; y: number; r: number }) {
+  return (
+    <g aria-hidden="true">
+      {Array.from({ length: 8 }, (_, i) => {
+        const a = (i / 8) * 2 * Math.PI;
+        return (
+          <line
+            key={i}
+            x1={x + Math.cos(a) * (r + 3)}
+            y1={y + Math.sin(a) * (r + 3)}
+            x2={x + Math.cos(a) * (r + 7)}
+            y2={y + Math.sin(a) * (r + 7)}
+            stroke="#F59E0B"
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+        );
+      })}
+      <circle cx={x} cy={y} r={r} fill="#FBBF24" />
+    </g>
+  );
+}
+
+function Star({ x, y, r }: { x: number; y: number; r: number }) {
+  const pts = Array.from({ length: 10 }, (_, i) => {
+    const a = (i / 10) * 2 * Math.PI - Math.PI / 2;
+    const rr = i % 2 === 0 ? r : r / 2.3;
+    return `${x + Math.cos(a) * rr},${y + Math.sin(a) * rr}`;
+  }).join(' ');
+  return <polygon points={pts} fill="#F59E0B" fillOpacity={0.85} aria-hidden="true" />;
 }
 
 export default function VisitClock({
@@ -120,10 +152,14 @@ export default function VisitClock({
             onClick={() => setHalf(h)}
             aria-pressed={half === h}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold border-2 transition-colors ${
-              half === h ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-gray-100 bg-gray-50 text-gray-500'
+              half === h
+                ? h === 'am'
+                  ? 'border-amber-400 bg-amber-50 text-amber-800'
+                  : 'border-indigo-300 bg-gradient-to-r from-orange-50 to-indigo-100 text-indigo-800'
+                : 'border-gray-100 bg-gray-50 text-gray-500'
             }`}
           >
-            {h === 'am' ? <Sunrise className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {h === 'am' ? <SunIcon className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             {h === 'am' ? 'AM' : 'PM'}
             <span className="text-xs font-normal">
               {h === 'am' ? '9:00-13:00' : '13:00-20:00'}
@@ -134,9 +170,55 @@ export default function VisitClock({
       <p className="text-center text-xs text-gray-500 mb-1">{t(half === 'am' ? 'firstHalf' : 'secondHalf')}</p>
 
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="w-full max-w-[300px] mx-auto block select-none" role="group" aria-label={t('timeTitle')}>
+        <defs>
+          {/* AM: warm morning face */}
+          <radialGradient id="vc-am" cx="50%" cy="40%" r="65%">
+            <stop offset="0%" stopColor="#FFFDF5" />
+            <stop offset="100%" stopColor="#FEF3C7" />
+          </radialGradient>
+          {/* PM: bright near 1 o'clock (13:00), soft dusk near 8 (20:00); never night */}
+          <linearGradient id="vc-pm" x1="0.8" y1="0.05" x2="0.15" y2="0.9">
+            <stop offset="0%" stopColor="#FFFBEB" />
+            <stop offset="40%" stopColor="#FFEDD5" />
+            <stop offset="72%" stopColor="#FBCFE8" />
+            <stop offset="100%" stopColor="#C7D2FE" />
+          </linearGradient>
+          <mask id="vc-moon">
+            <rect x="0" y="0" width={SIZE} height={SIZE} fill="white" />
+            <circle cx={0} cy={0} r={10} fill="black" transform={`translate(${pointAt(19 * 60 + 30, 50).x + 6}, ${pointAt(19 * 60 + 30, 50).y - 4})`} />
+          </mask>
+        </defs>
+
         {/* face */}
-        <circle cx={C} cy={C} r={C - 4} className="fill-white stroke-orange-200" strokeWidth={4} />
-        <circle cx={C} cy={C} r={R_ARC} className="fill-none stroke-gray-100" strokeWidth={16} />
+        <circle
+          cx={C}
+          cy={C}
+          r={C - 4}
+          fill={half === 'am' ? 'url(#vc-am)' : 'url(#vc-pm)'}
+          className={half === 'am' ? 'stroke-amber-300' : 'stroke-indigo-200'}
+          strokeWidth={4}
+        />
+
+        {/* sun / moon and stars */}
+        {half === 'am' ? (
+          <Sun x={C} y={C - 46} r={11} />
+        ) : (
+          <>
+            <Sun x={pointAt(14 * 60, 48).x} y={pointAt(14 * 60, 48).y} r={8} />
+            <circle
+              cx={pointAt(19 * 60 + 30, 50).x}
+              cy={pointAt(19 * 60 + 30, 50).y}
+              r={12}
+              fill="#FBBF24"
+              mask="url(#vc-moon)"
+            />
+            <Star x={pointAt(18 * 60 + 30, 62).x} y={pointAt(18 * 60 + 30, 62).y} r={4} />
+            <Star x={pointAt(20 * 60 + 30, 34).x} y={pointAt(20 * 60 + 30, 34).y} r={3} />
+            <Star x={pointAt(17 * 60 + 45, 40).x} y={pointAt(17 * 60 + 45, 40).y} r={2.5} />
+          </>
+        )}
+
+        <circle cx={C} cy={C} r={R_ARC} className="fill-none stroke-white" strokeOpacity={0.7} strokeWidth={16} />
 
         {/* visits in this half */}
         {ranges.map((r, i) => {
