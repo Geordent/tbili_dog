@@ -71,8 +71,22 @@ jobs:
           set -euo pipefail
           mkdir -p dump
           PGBIN=/usr/lib/postgresql/17/bin
+          # Tolerate a secret pasted with spaces / newlines / quotes around it.
+          DB_URL=$(printf '%s' "$SUPABASE_DB_URL" | tr -d '\r\n' | sed -E "s/^[[:space:]\"']+//; s/[[:space:]\"']+\$//")
+          case "$DB_URL" in
+            postgresql://*|postgres://*) ;;
+            *)
+              # Print only yes/no facts, never any part of the value (password).
+              has() { case "$DB_URL" in *"$1"*) echo yes ;; *) echo no ;; esac; }
+              echo "::error::SUPABASE_DB_URL must start with postgresql:// (length ${#DB_URL}; contains '://': $(has '://'), '@': $(has '@'), 'pooler.supabase.com': $(has 'pooler.supabase.com'), 'host=': $(has 'host='))."
+              exit 1 ;;
+          esac
+          case "$DB_URL" in
+            *pooler.supabase.com*) ;;
+            *) echo "::warning::SUPABASE_DB_URL is not the Session pooler host (*.pooler.supabase.com); GitHub runners cannot reach the IPv6-only direct host." ;;
+          esac
           # Same command as the manual backup (D:\tbilidog-backups\backup.ps1).
-          "$PGBIN/pg_dump" "$SUPABASE_DB_URL" \
+          "$PGBIN/pg_dump" --dbname="$DB_URL" \
             --schema=public --schema=auth --schema=storage \
             --no-owner --no-privileges -Fc -f dump/tbilidog.dump
           # Sanity: the archive must be readable and contain booking data.
