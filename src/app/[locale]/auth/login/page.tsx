@@ -4,7 +4,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -12,6 +12,7 @@ import { Link, useRouter } from '@/i18n/routing';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { signInSchema, type SignInData } from '@/lib/validations';
 import { authErrorKey } from '@/lib/auth-errors';
+import AuthCaptcha, { captchaEnabled, type AuthCaptchaHandle } from '@/components/AuthCaptcha';
 import { Mail, Lock, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 
 export default function LoginPage() {
@@ -20,6 +21,8 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState('');
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const captchaRef = useRef<AuthCaptchaHandle>(null);
 
   // Check for error in URL (from OAuth callback)
   useEffect(() => {
@@ -41,6 +44,10 @@ export default function LoginPage() {
   });
 
   const onSubmit = async (data: SignInData) => {
+    if (captchaEnabled && !captchaToken) {
+      setError(t('authErrors.captchaRequired'));
+      return;
+    }
     setIsLoading(true);
     setError('');
 
@@ -50,6 +57,7 @@ export default function LoginPage() {
       const { error: authError } = await supabase.auth.signInWithPassword({
         email: data.email,
         password: data.password,
+        options: { captchaToken: captchaToken ?? undefined },
       });
 
       if (authError) {
@@ -59,10 +67,12 @@ export default function LoginPage() {
 
       router.push('/dashboard');
       router.refresh();
-    } catch (err) {
+    } catch {
       setError(t('errors.somethingWrong'));
     } finally {
       setIsLoading(false);
+      // A CAPTCHA token works once; get a fresh one for the next attempt.
+      captchaRef.current?.reset();
     }
   };
 
@@ -177,6 +187,8 @@ export default function LoginPage() {
                 {t('auth.forgotPassword')}
               </Link>
             </div>
+
+            <AuthCaptcha ref={captchaRef} onToken={setCaptchaToken} />
 
             <button
               type="submit"

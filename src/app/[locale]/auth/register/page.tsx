@@ -4,7 +4,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -12,6 +12,7 @@ import { Link, useRouter } from '@/i18n/routing';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { signUpSchema, type SignUpData } from '@/lib/validations';
 import { authErrorKey } from '@/lib/auth-errors';
+import AuthCaptcha, { captchaEnabled, type AuthCaptchaHandle } from '@/components/AuthCaptcha';
 import { Mail, Lock, User, Phone, Loader2, AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export default function RegisterPage() {
@@ -21,6 +22,8 @@ export default function RegisterPage() {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const captchaRef = useRef<AuthCaptchaHandle>(null);
 
   const {
     register,
@@ -31,6 +34,10 @@ export default function RegisterPage() {
   });
 
   const onSubmit = async (data: SignUpData) => {
+    if (captchaEnabled && !captchaToken) {
+      setError(t('authErrors.captchaRequired'));
+      return;
+    }
     setIsLoading(true);
     setError('');
 
@@ -45,6 +52,7 @@ export default function RegisterPage() {
         options: {
           // Used only while "Confirm email" is on in Supabase.
           emailRedirectTo: `${siteUrl}/auth/callback?next=/dashboard`,
+          captchaToken: captchaToken ?? undefined,
           data: {
             full_name: data.fullName,
             phone: data.phone,
@@ -78,6 +86,8 @@ export default function RegisterPage() {
       setError(t('errors.somethingWrong'));
     } finally {
       setIsLoading(false);
+      // A CAPTCHA token works once; get a fresh one for the next attempt.
+      captchaRef.current?.reset();
     }
   };
 
@@ -256,6 +266,8 @@ export default function RegisterPage() {
                 <p className="text-xs text-red-500 mt-1">{t('errors.passwordMismatch')}</p>
               )}
             </div>
+
+            <AuthCaptcha ref={captchaRef} onToken={setCaptchaToken} />
 
             <button
               type="submit"
