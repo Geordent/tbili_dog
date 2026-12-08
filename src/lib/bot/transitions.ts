@@ -1,6 +1,7 @@
 // Telegram bot: booking status transitions from buttons. Moved out of the route as is.
 import { format, parseISO } from 'date-fns';
 import { closedDaysOf, compactDays, fullDaysOf } from '@/lib/full-days';
+import { toFullPhone } from '@/lib/phone';
 import { ADMIN_GROUP_ID, getSupabaseAdmin } from './shared';
 
 // ============================================
@@ -65,8 +66,43 @@ export async function transitionBookingStatus(
 }
 
 /**
+ * Link to the client's personal topic in the forum group, or null when the
+ * client never wrote to the bot. Looked up by profile, then by phone (a
+ * person who wrote to the bot and shared the number is linked by phone only).
+ */
+export async function clientTopicUrl(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  profileId: string | null,
+  phone: string | null | undefined
+): Promise<string | null> {
+  const groupPart = String(ADMIN_GROUP_ID).replace(/^-100/, '');
+  if (!groupPart || groupPart === 'NaN') return null;
+  let threadId: number | null = null;
+  if (profileId) {
+    const { data } = await supabase
+      .from('telegram_threads')
+      .select('thread_id')
+      .eq('profile_id', profileId)
+      .limit(1)
+      .maybeSingle();
+    threadId = (data?.thread_id as number | undefined) ?? null;
+  }
+  const fullPhone = toFullPhone(phone || '');
+  if (!threadId && fullPhone.length >= 9) {
+    const { data } = await supabase
+      .from('telegram_threads')
+      .select('thread_id')
+      .eq('phone', fullPhone)
+      .limit(1)
+      .maybeSingle();
+    threadId = (data?.thread_id as number | undefined) ?? null;
+  }
+  return threadId ? `https://t.me/c/${groupPart}/${threadId}` : null;
+}
+
+/**
  * When the client could not be notified in Telegram, return a line for the
- * admin with the phone to call. '' when the message was delivered.
+ * admin with the phone to call and the client's topic. '' when delivered.
  */
 export async function notDeliveredNote(
   supabase: ReturnType<typeof getSupabaseAdmin>,
@@ -76,14 +112,18 @@ export async function notDeliveredNote(
   if (delivered !== false) return '';
   const { data } = await supabase
     .from('bookings')
-    .select('profiles:user_id (phone, telegram_username)')
+    .select('user_id, profiles:user_id (phone, telegram_username)')
     .eq('id', bookingId)
     .maybeSingle();
   const p = (data?.profiles ?? null) as unknown as { phone: string | null; telegram_username: string | null } | null;
   const contact = [p?.phone, p?.telegram_username ? `@${p.telegram_username.replace(/^@/, '')}` : null]
     .filter(Boolean)
     .join(', ');
-  return `\n\n⚠️ Клиент НЕ получил уведомление (Telegram не привязан). Свяжитесь сами${contact ? `: ${contact}` : ''}`;
+  const topic = await clientTopicUrl(supabase, (data?.user_id as string | undefined) ?? null, p?.phone).catch(() => null);
+  return (
+    `\n\n⚠️ Клиент НЕ получил уведомление (Telegram не привязан). Свяжитесь сами${contact ? `: ${contact}` : ''}` +
+    (topic ? `\nТопик клиента: ${topic}` : '')
+  );
 }
 
 function esc(text: string): string {
@@ -106,7 +146,7 @@ function ddmm(d: string): string {
  */
 export async function bookingContactBlock(
   bookingId: string
-): Promise<{ html: string; start: string; end: string } | null> {
+): Promise<{ html: string; start: string; end: string; hasTopic: boolean } | null> {
   try {
     const supabase = getSupabaseAdmin();
     const { data: b } = await supabase
@@ -125,18 +165,10 @@ export async function bookingContactBlock(
     if (p?.phone) contacts.push(`📱 <a href="tel:${esc(p.phone.replace(/\s/g, ''))}">${esc(p.phone)}</a>`);
     const tg = (p?.telegram_username || '').replace(/^@/, '');
     if (tg) contacts.push(`✈️ <a href="https://t.me/${esc(tg)}">@${esc(tg)}</a>`);
-    const { data: thread } = await supabase
-      .from('telegram_threads')
-      .select('thread_id')
-      .eq('profile_id', b.user_id as string)
-      .limit(1)
-      .maybeSingle();
-    const groupPart = String(ADMIN_GROUP_ID).replace(/^-100/, '');
-    if (thread?.thread_id && groupPart && groupPart !== 'NaN') {
-      contacts.push(`💬 <a href="https://t.me/c/${groupPart}/${thread.thread_id}">топик клиента</a>`);
-    }
+    const topic = await clientTopicUrl(supabase, b.user_id as string, p?.phone);
+    if (topic) contacts.push(`💬 <a href="${topic}">топик клиента</a>`);
     lines.push(contacts.length ? contacts.join(' · ') : 'Контактов нет, кроме заявки');
-    return { html: lines.join('\n'), start: b.start_date as string, end: b.end_date as string };
+    return { html: lines.join('\n'), start: b.start_date as string, end: b.end_date as string, hasTopic: !!topic };
   } catch (e) {
     console.error('[CALLBACK] contact block failed:', e);
     return null;
