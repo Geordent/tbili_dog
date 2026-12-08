@@ -13,6 +13,7 @@ import {
 import { notifyClientBookingStatus } from '@/lib/telegram-notify';
 import { reportWaitingOnFullDays } from '@/lib/full-days';
 import { getServiceName, type ServiceType } from '@/config/pricing';
+import { formatHours, formatSlots, type VisitSlot } from '@/lib/visit-slots';
 import type { Context, Filter } from 'grammy';
 import { ADMIN_GROUP_ID, getAdminThreadId, getSupabaseAdmin, escapeHtml } from './shared';
 import { ADMIN_CB_BOOKINGS, ADMIN_CB_STATS, ADMIN_CB_EXPORT, getAdminPanelKeyboard } from './admin-panel';
@@ -306,7 +307,8 @@ export async function handleAdminMenuCallback(ctx: CallbackCtx, data: string): P
       const { data: booking, error } = await supabase
         .from('bookings')
         .select(`
-          id, start_date, end_date, status, total_price, service_type, notes,
+          id, start_date, end_date, status, total_price, service_type, service_types, notes,
+          visit_slots, hours_per_day,
           profiles:user_id (full_name, phone),
           pets:pet_id (name, breed)
         `)
@@ -343,7 +345,19 @@ export async function handleAdminMenuCallback(ctx: CallbackCtx, data: string): P
         `📱 <b>Телефон:</b> ${phoneDisplay}\n` +
         `🐕 <b>Питомец:</b> ${escapeHtml(pet?.name || '-')} (${escapeHtml(pet?.breed || 'порода не указана')})\n` +
         `📅 <b>Даты:</b> ${format(parseISO(booking.start_date), 'dd.MM.yyyy')} - ${format(parseISO(booking.end_date), 'dd.MM.yyyy')}\n` +
-        `🛎 <b>Услуга:</b> ${escapeHtml(getServiceName(booking.service_type as ServiceType))}\n` +
+        `🛎 <b>Услуга:</b> ${escapeHtml(
+          ((Array.isArray(booking.service_types) && booking.service_types.length > 0
+            ? booking.service_types
+            : [booking.service_type]) as ServiceType[])
+            .map((s) => getServiceName(s))
+            .join(', ')
+        )}\n` +
+        (Array.isArray(booking.visit_slots) && booking.visit_slots.length > 0
+          ? `🏠 <b>Визиты:</b> ${escapeHtml(
+              formatSlots(booking.visit_slots as VisitSlot[]) +
+                (booking.hours_per_day ? ` (${formatHours(Number(booking.hours_per_day))} ч/день)` : '')
+            )}\n`
+          : '') +
         `💰 <b>Сумма:</b> ${booking.total_price} GEL\n` +
         `📊 <b>Статус:</b> ${statusText[booking.status] || booking.status}\n` +
         (booking.notes ? `\n💬 <b>Заметки:</b> ${escapeHtml(booking.notes)}` : '');

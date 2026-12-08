@@ -7,6 +7,7 @@
 import { useRef, useState } from 'react';
 import { Loader2, Save, CheckCircle2, AlertCircle, Settings, ArrowLeft, UserPlus, Trash2, ShieldCheck, Users, CalendarDays, Star, BookOpen } from 'lucide-react';
 import { Link } from '@/i18n/routing';
+import { PRICING, type PriceUnit } from '@/config/pricing';
 import PricePeriodsAdmin from '@/components/PricePeriodsAdmin';
 import BotTokenAdmin from '@/components/BotTokenAdmin';
 import type { AdminPricePeriod } from '@/lib/price-periods-admin';
@@ -35,9 +36,16 @@ interface SettingsRow {
   announcement: string | null;
 }
 
+// What the price is for, by service unit (src/config/pricing.ts).
+const PRICE_LABELS: Record<PriceUnit, string> = {
+  day: 'Цена/день (GEL)',
+  hour: 'Цена/час (GEL)',
+  once: 'Цена за раз (GEL)',
+};
+
 const SERVICE_LABELS: Record<ServiceId, string> = {
   hotel: 'Передержка',
-  daycare: 'Дневной присмотр',
+  daycare: 'Присмотр у вас дома',
   grooming: 'Груминг',
 };
 
@@ -333,13 +341,16 @@ export default function AdminSettings({
               <div key={s.id} className="flex flex-wrap items-center gap-4 border-b border-gray-100 pb-4 last:border-0 last:pb-0">
                 <div className="w-40 font-medium text-gray-800">{SERVICE_LABELS[s.id]}</div>
                 <label className="flex items-center gap-2 text-sm text-gray-600">
-                  Цена/день (GEL)
+                  {PRICE_LABELS[PRICING.services[s.id]?.unit ?? 'day']}
                   {numberField(s.price_per_day, (v) => updateService(s.id, { price_per_day: v }), { min: 0 })}
                 </label>
-                <label className="flex items-center gap-2 text-sm text-gray-600">
-                  Мин. дней
-                  {numberField(s.min_days, (v) => updateService(s.id, { min_days: v }), { min: 1 })}
-                </label>
+                {/* Grooming is priced once: no minimum. Home visits: min hours per day. */}
+                {PRICING.services[s.id]?.unit !== 'once' && (
+                  <label className="flex items-center gap-2 text-sm text-gray-600">
+                    {PRICING.services[s.id]?.unit === 'hour' ? 'Мин. часов в день' : 'Мин. дней'}
+                    {numberField(s.min_days, (v) => updateService(s.id, { min_days: v }), { min: 1 })}
+                  </label>
+                )}
                 <label className="flex items-center gap-2 text-sm text-gray-600">
                   <input
                     type="checkbox"

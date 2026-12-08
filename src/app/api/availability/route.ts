@@ -105,7 +105,21 @@ export async function GET(request: NextRequest) {
       (row: { unavailable_date: string }) => row.unavailable_date
     );
 
-    return NextResponse.json({ unavailableDates });
+    // Days closed by an admin, separately: home visits ignore boarding
+    // capacity (migration 026) but cannot be booked on closed days.
+    const closedDates: string[] = [];
+    const { data: blocked } = await supabase
+      .from('blocked_dates')
+      .select('start_date, end_date')
+      .lte('start_date', toDate)
+      .gte('end_date', fromDate);
+    for (const r of blocked ?? []) {
+      const start = Date.parse(`${r.start_date > fromDate ? r.start_date : fromDate}T00:00:00Z`);
+      const end = Date.parse(`${r.end_date < toDate ? r.end_date : toDate}T00:00:00Z`);
+      for (let t = start; t <= end; t += 86_400_000) closedDates.push(new Date(t).toISOString().slice(0, 10));
+    }
+
+    return NextResponse.json({ unavailableDates, closedDates });
   } catch (error) {
     console.error('Availability API error:', error);
     return NextResponse.json(

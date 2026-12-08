@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
       .from('bookings')
       // overlap: starts on/before range end AND ends on/after range start
       .select(
-        'id, pet_id, start_date, end_date, service_type, service_types, status, total_price, notes, ' +
+        'id, pet_id, start_date, end_date, service_type, service_types, status, total_price, notes, visit_slots, hours_per_day, ' +
           'profiles:user_id (full_name, phone, telegram_username), pets:pet_id (name, breed)'
       )
       .lte('start_date', to)

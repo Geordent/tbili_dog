@@ -8,13 +8,13 @@
 // ============================================
 
 import { useTranslations } from 'next-intl';
-import { Home, Sun, Scissors } from 'lucide-react';
+import { Home, HeartHandshake, Scissors } from 'lucide-react';
 import type { PricingConfig, ServiceType } from '@/config/pricing';
 import type { ServiceRow } from '@/lib/settings';
 
 const ICONS: Record<ServiceType, React.ReactNode> = {
   hotel: <Home className="w-7 h-7" />,
-  daycare: <Sun className="w-7 h-7" />,
+  daycare: <HeartHandshake className="w-7 h-7" />,
   grooming: <Scissors className="w-7 h-7" />,
 };
 
@@ -72,11 +72,16 @@ export default function PriceList({
                 <p className="text-2xl font-extrabold text-orange-600">
                   {onRequest
                     ? t('onRequest')
-                    : priceFrom
-                      ? t('fromPerDay', { price })
-                      : t('perDay', { price })}
+                    : service.unit === 'hour'
+                      ? t(priceFrom ? 'fromPerHour' : 'perHour', { price })
+                      : service.unit === 'once'
+                        ? t(priceFrom ? 'fromPerOnce' : 'perOnce', { price })
+                        : t(priceFrom ? 'fromPerDay' : 'perDay', { price })}
                 </p>
-                {!onRequest && service.minDays > 1 && (
+                {!onRequest && service.unit === 'hour' && service.minDays > 1 && (
+                  <p className="text-xs text-gray-400 mt-2">{t('minHours', { hours: service.minDays })}</p>
+                )}
+                {!onRequest && service.unit === 'day' && service.minDays > 1 && (
                   <p className="text-xs text-gray-400 mt-2">{t('minDays', { days: service.minDays })}</p>
                 )}
               </div>

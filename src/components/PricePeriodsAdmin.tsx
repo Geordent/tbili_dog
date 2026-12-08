@@ -17,7 +17,7 @@ type ServiceId = 'hotel' | 'daycare' | 'grooming';
 
 const SERVICE_LABELS: Record<ServiceId, string> = {
   hotel: 'Передержка',
-  daycare: 'Дневной присмотр',
+  daycare: 'Присмотр у вас дома',
   grooming: 'Груминг',
 };
 

@@ -84,8 +84,8 @@
       "description": "Full boarding with morning and evening walks, plus a short midday potty walk if needed"
     },
     "daycare": {
-      "name": "Day Care",
-      "description": "Supervision from 9:00 to 19:00, games, socialization"
+      "name": "Pet sitting at your home",
+      "description": "We come to your home: feed, walk and play with your pet. Paid by the hour"
     },
     "grooming": {
       "name": "Grooming",
@@ -101,7 +101,12 @@
     "minDays": "Minimum {days, plural, one {# day} other {# days}}",
     "weekDiscount": "{percent}% discount for stays of 7 days or more",
     "seasonNote": "Seasonal prices apply on some dates. You will see the exact total when you book.",
-    "cta": "Book now"
+    "cta": "Book now",
+    "perHour": "{price} ₾ / hour",
+    "fromPerHour": "from {price} ₾ / hour",
+    "perOnce": "{price} ₾",
+    "fromPerOnce": "from {price} ₾",
+    "minHours": "Minimum {hours} h per day"
   },
   "payment": {
     "cash": "Cash on check-in",
@@ -255,5 +260,27 @@
     "done": "I connected it, refresh",
     "hint": "Telegram will open. Tap Start in the bot and come back here, this box will disappear by itself. If it does not, tap refresh.",
     "error": "Could not open Telegram. Refresh the page and try again."
+  },
+  "visits": {
+    "title": "When and what time",
+    "subtitle": "Choose the dates and visit times. Several visits a day are possible",
+    "pickDates": "Choose dates",
+    "changeDates": "Change dates",
+    "datesHint": "One day or a period: visits every day on the same schedule",
+    "timeTitle": "Visit times",
+    "timeHint": "Tap the start cell, then the end cell. 30-minute steps",
+    "morning": "Morning",
+    "day": "Day",
+    "evening": "Evening",
+    "remove": "Remove visit",
+    "perDay": "Per day: {hours} h",
+    "minHours": "Minimum order: {hours} h per day",
+    "tooMany": "At most 4 visits per day",
+    "pickStart": "Now tap the end cell of the visit",
+    "onlyOne": "Boarding and pet sitting at your home cannot be booked together",
+    "summary": "{hours} h per day × {days, plural, one {# day} other {# days}}",
+    "noTime": "Choose the visit times",
+    "overlap": "Visits must not overlap",
+    "done": "Done"
   }
 }

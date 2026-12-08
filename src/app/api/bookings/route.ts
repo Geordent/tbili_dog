@@ -11,6 +11,7 @@ import { bookingFormSchema } from '@/lib/validations';
 import { getServiceName } from '@/config/pricing';
 import { getPricingConfig, getServices, getAppSettings, getPricePeriods } from '@/lib/settings';
 import { quoteOrder } from '@/lib/pricing-calc';
+import { checkVisitPlan, formatHours, formatSlots } from '@/lib/visit-slots';
 import { toFullPhone } from '@/lib/phone';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { notifyClientBookingCreated } from '@/lib/telegram-notify';
@@ -172,6 +173,8 @@ function formatTelegramMessage(
     endDate: string;
     totalPrice: number;
     priceOnRequest?: boolean;
+    /** Home visits: "08:00-10:00, 18:00-21:00 (5 ч/день)". */
+    visitsLine?: string | null;
   },
   bookingId: string
 ): string {
@@ -218,7 +221,7 @@ ${(() => {
     return `🛎️ *${label}:* ${escapeMarkdown(names)}`;
   })()}
 📅 *Даты:* ${formatDate(data.startDate)} \\- ${formatDate(data.endDate)} \\(${days} дн\\.\\)
-💰 *Итого:* *${data.priceOnRequest ? 'по договорённости' : `${escapeMarkdown(data.totalPrice)} GEL`}*
+${data.visitsLine ? `🏠 *Визиты:* ${escapeMarkdown(data.visitsLine)}\n` : ''}💰 *Итого:* *${data.priceOnRequest ? 'по договорённости' : `${escapeMarkdown(data.totalPrice)} GEL`}*
 
 ${data.notes ? `💬 *Комментарий:* ${escapeMarkdown(data.notes)}` : ''}`;
 }
@@ -386,10 +389,19 @@ export async function POST(request: NextRequest) {
       selectedServices.some(
         (id) => activeServices.find((s) => s.id === id)?.price_on_request
       );
-    // Same calculation the form shows (seasonal periods + week discount).
+    // Home visits: not together with boarding, valid visit times, at least
+    // the minimum hours per day set in /admin (src/lib/visit-slots.ts).
+    const visitPlan = checkVisitPlan(selectedServices, data.visitSlots, pricingConfig.services.daycare.minDays);
+    if (!visitPlan.ok) {
+      return NextResponse.json({ error: visitPlan.error }, { status: 400 });
+    }
+
+    // Same calculation the form shows (units, seasonal periods, week discount).
     const totalPrice = priceOnRequest
       ? 0
-      : quoteOrder(selectedServices, data.startDate, data.endDate, pricingConfig, pricePeriods).total;
+      : quoteOrder(selectedServices, data.startDate, data.endDate, pricingConfig, pricePeriods, {
+          hoursPerDay: visitPlan.hoursPerDay ?? undefined,
+        }).total;
 
     const supabaseAdmin = getAdminClient();
 
@@ -525,6 +537,8 @@ export async function POST(request: NextRequest) {
         total_price: totalPrice,
         notes: data.notes || null,
         status: 'pending',
+        visit_slots: visitPlan.slots,
+        hours_per_day: visitPlan.hoursPerDay,
       })
       .select()
       .single();
@@ -556,6 +570,9 @@ export async function POST(request: NextRequest) {
         serviceType: primaryService,
         serviceTypes: selectedServices,
         totalPrice, // server-computed authoritative price (0 when on request)
+        visitsLine: visitPlan.slots
+          ? `${formatSlots(visitPlan.slots)} (${formatHours(visitPlan.hoursPerDay ?? 0)} ч/день)`
+          : null,
         priceOnRequest,
         petAge: data.petAge ? parseInt(data.petAge, 10) : undefined,
       },

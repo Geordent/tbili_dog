@@ -84,6 +84,11 @@ export function compactDays(days: string[]): string {
   return parts.join(', ');
 }
 
+/** Only boarding takes a place (migration 026): home visits / grooming do not. */
+export function takesPlace(b: { service_type?: string | null; service_types?: unknown }): boolean {
+  return b.service_type === 'hotel' || (Array.isArray(b.service_types) && b.service_types.includes('hotel'));
+}
+
 /** Days in [start, end] that are already full with confirmed bookings (or [] on error). */
 export async function fullDaysOf(db: SupabaseClient, start: string, end: string): Promise<string[]> {
   try {
@@ -91,11 +96,12 @@ export async function fullDaysOf(db: SupabaseClient, start: string, end: string)
     const capacity = Number(settings?.max_capacity) || 3;
     const { data: confirmed } = await db
       .from('bookings')
-      .select('id, pet_id, start_date, end_date')
+      .select('id, pet_id, start_date, end_date, service_type, service_types')
       .eq('status', 'confirmed')
       .lte('start_date', end)
       .gte('end_date', start);
-    return fullDaysAndWaiting({ start, end }, (confirmed ?? []) as RangeRow[], [], capacity).fullDays;
+    const boarding = (confirmed ?? []).filter(takesPlace) as RangeRow[];
+    return fullDaysAndWaiting({ start, end }, boarding, [], capacity).fullDays;
   } catch {
     return [];
   }
@@ -130,10 +136,11 @@ export async function reportWaitingOnFullDays(db: SupabaseClient, bookingId: str
   try {
     const { data: booking } = await db
       .from('bookings')
-      .select('id, status, start_date, end_date')
+      .select('id, status, start_date, end_date, service_type, service_types')
       .eq('id', bookingId)
       .single();
-    if (!booking || booking.status !== 'confirmed') return 0;
+    // Only a confirmed boarding booking can fill days.
+    if (!booking || booking.status !== 'confirmed' || !takesPlace(booking)) return 0;
 
     const { data: settings } = await db.from('app_settings').select('max_capacity').eq('id', 1).maybeSingle();
     const capacity = Number(settings?.max_capacity) || 3;
@@ -141,13 +148,14 @@ export async function reportWaitingOnFullDays(db: SupabaseClient, bookingId: str
     const overlap = (status: string) =>
       db
         .from('bookings')
-        .select('id, pet_id, start_date, end_date, profiles:user_id (full_name)')
+        .select('id, pet_id, start_date, end_date, service_type, service_types, profiles:user_id (full_name)')
         .eq('status', status)
         .lte('start_date', booking.end_date)
         .gte('end_date', booking.start_date);
     const [{ data: confirmed }, { data: pending }] = await Promise.all([overlap('confirmed'), overlap('pending')]);
 
-    const pendingRows: WaitingRequest[] = (pending ?? []).map((p) => ({
+    // Waiting boarding requests only: home visits are not blocked by full days.
+    const pendingRows: WaitingRequest[] = (pending ?? []).filter(takesPlace).map((p) => ({
       id: p.id as string,
       pet_id: p.pet_id as string,
       start_date: p.start_date as string,
@@ -156,7 +164,7 @@ export async function reportWaitingOnFullDays(db: SupabaseClient, bookingId: str
     }));
     const { fullDays, waiting } = fullDaysAndWaiting(
       { start: booking.start_date as string, end: booking.end_date as string },
-      (confirmed ?? []) as RangeRow[],
+      (confirmed ?? []).filter(takesPlace) as RangeRow[],
       pendingRows,
       capacity
     );

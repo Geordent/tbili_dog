@@ -5,14 +5,17 @@
 
 export type ServiceType = 'hotel' | 'daycare' | 'grooming';
 export type PaymentMethod = 'cash' | 'online';
+/** What the price is for: per day (boarding), per hour (home visits), once (grooming). */
+export type PriceUnit = 'day' | 'hour' | 'once';
 
 export interface Service {
   id: ServiceType;
   name: string;
   nameRu: string;
   description: string;
-  pricePerDay: number;    // GEL за день/сессию
-  minDays: number;        // Минимальный срок
+  pricePerDay: number;    // GEL за единицу (unit): день, час или раз
+  minDays: number;        // Минимум единиц: дней (передержка) или часов в день (визиты)
+  unit: PriceUnit;
   icon: string;           // Lucide icon name
 }
 
@@ -41,16 +44,18 @@ export const PRICING: PricingConfig = {
       description: 'Передержка с проживанием, прогулки утром и вечером, при необходимости дневная санитарная',
       pricePerDay: 50,
       minDays: 1,
+      unit: 'day',
       icon: 'Home',
     },
     daycare: {
       id: 'daycare',
-      name: 'Day Care',
-      nameRu: 'Дневной присмотр',
-      description: 'Присмотр с 9:00 до 19:00, игры, социализация',
-      pricePerDay: 30,
-      minDays: 1,
-      icon: 'Sun',
+      name: 'Pet sitting at your home',
+      nameRu: 'Присмотр у вас дома',
+      description: 'Приедем к вам домой: покормим, погуляем, поиграем. Оплата почасовая',
+      pricePerDay: 15, // за час
+      minDays: 2, // минимум часов в день
+      unit: 'hour',
+      icon: 'Home',
     },
     grooming: {
       id: 'grooming',
@@ -59,6 +64,7 @@ export const PRICING: PricingConfig = {
       description: 'Стрижка, мытьё, уход за когтями',
       pricePerDay: 80, // Разовая услуга
       minDays: 1,
+      unit: 'once',
       icon: 'Scissors',
     },
   },

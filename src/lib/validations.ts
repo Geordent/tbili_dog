@@ -49,6 +49,13 @@ export const bookingFormSchema = z.object({
     .array(z.enum(['hotel', 'daycare', 'grooming']))
     .min(1, 'errors.required'),
 
+  // Home visits ('daycare'): visit times for each day, checked on the server
+  // by checkVisitPlan (src/lib/visit-slots.ts).
+  visitSlots: z
+    .array(z.object({ start: z.string().max(5), end: z.string().max(5) }))
+    .max(8)
+    .optional(),
+
   paymentMethod: z.enum(['cash', 'online']),
 
   notes: z
