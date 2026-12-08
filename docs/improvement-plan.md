@@ -47,7 +47,7 @@ Turnstile не подходит (часть клиентов из России),
 | 6 | Email: свой SMTP (Resend free), страница сброса пароля, перевод экрана подтверждения | P1 |
 | 7 | После отправки заявки предложить ответ в Telegram, создание аккаунта или вход через Google | P1 |
 | 8 | CSP с nonce | P1 |
-| 9 | `middleware.ts` в `proxy.ts` (Next 16), 14 lint-warnings, `vitest` 2 → актуальный, решение по exceljs | P2 |
+| 9 | ~~`middleware.ts` в `proxy.ts`~~ сделано, lint-warnings, `vitest` 2 → актуальный, решение по exceljs | P2 |
 | 10 | Разбить `api/telegram/forum/route.ts` (1900+ строк) на модули, тесты сценария бронирования через API | P2 |
 
 Прежние пункты A и C бэклога (раздел ниже) выполнены; пункт B (Turnstile) заменён на BotID.

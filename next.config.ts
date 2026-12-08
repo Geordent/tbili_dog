@@ -70,5 +70,5 @@ const nextConfig: NextConfig = {
 
 // withBotId adds the same-origin proxy rewrites for Vercel BotID (anti-spam on
 // the booking forms, see src/lib/form-guard.ts). Its path also needs to be
-// excluded from the i18n middleware (src/middleware.ts matcher).
+// excluded from the i18n proxy (src/proxy.ts matcher).
 export default withBotId(withNextIntl(nextConfig));
