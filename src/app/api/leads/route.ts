@@ -17,6 +17,7 @@ import { PRICING, type ServiceType } from '@/config/pricing';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { alertAdmin } from '@/lib/alert';
 import { callTelegram } from '@/lib/bot-token';
+import { resolveClientProfile, sessionUserId } from '@/lib/client-profile';
 import {
   fakeRef,
   findOpenDuplicate,
@@ -208,31 +209,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: LIMIT_MESSAGES[limit] }, { status: 429 });
     }
 
-    // Guest profile by phone (reused if the client already exists).
-    let profileId: string;
-    const { data: existingProfile } = await db
-      .from('profiles')
-      .select('id')
-      .eq('phone', data.phone)
-      .maybeSingle();
-    if (existingProfile) {
-      profileId = existingProfile.id;
-    } else {
-      const { data: np, error: pErr } = await db
-        .from('profiles')
-        .insert({
-          full_name: data.fullName,
-          phone: data.phone,
-          telegram_username: data.telegramUsername || null,
-        })
-        .select('id')
-        .single();
-      if (pErr || !np) {
-        console.error('[BOOKING] profile error:', pErr);
-        return NextResponse.json({ error: 'Не удалось создать клиента' }, { status: 500 });
-      }
-      profileId = np.id;
+    // Signed in -> the account's own profile; guest -> a guest profile by
+    // phone, never a registered account's (src/lib/client-profile.ts).
+    const resolved = await resolveClientProfile(db, await sessionUserId(), {
+      fullName: data.fullName,
+      phone: data.phone,
+      telegramUsername: data.telegramUsername || null,
+    });
+    if (!resolved.ok) {
+      return NextResponse.json({ error: resolved.error }, { status: resolved.status });
     }
+    const profileId = resolved.profileId;
 
     // Pet (reused by name under this profile).
     const petName = data.petName || 'Питомец';
