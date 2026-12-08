@@ -33,7 +33,7 @@ npx tsc --noEmit && npm run lint && npm test && npm run build
 
 ## Устройство в двух словах
 - `src/app/api/bookings`, `src/app/api/leads`: приём заявок. Сумма всегда считается на сервере общим модулем `src/lib/pricing-calc.ts` (база, сезоны, скидка за неделю). Сохранённые брони не пересчитываются.
-- `src/app/api/telegram/forum/route.ts`: весь бот (1900+ строк, кандидат на разбиение).
+- Бот: `src/app/api/telegram/forum/route.ts` (вебхук, команды, сообщения, роутер кнопок) и `src/lib/bot/` (`shared.ts` общие помощники и пересылка, `transitions.ts` смена статуса брони, `callbacks-admin-menu.ts`, `callbacks-booking.ts`, `callbacks-lead.ts` обработчики кнопок).
 - `src/lib/alert.ts`: сбои уходят в админ-чат Telegram.
 - `src/lib/bot-token.ts`, `secret-box.ts`: токен бота из БД (кэш до 60 с), AES-256-GCM.
 - Админка `/admin`: цены, сезоны, вместимость, контакты, замена токена бота. `/admin/bookings`: календарь броней.
