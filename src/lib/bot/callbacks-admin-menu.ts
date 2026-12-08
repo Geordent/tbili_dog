@@ -12,6 +12,7 @@ import {
 } from 'date-fns';
 import { notifyClientBookingStatus } from '@/lib/telegram-notify';
 import { reportWaitingOnFullDays } from '@/lib/full-days';
+import { getServiceName, type ServiceType } from '@/config/pricing';
 import type { Context, Filter } from 'grammy';
 import { ADMIN_GROUP_ID, getAdminThreadId, getSupabaseAdmin, escapeHtml } from './shared';
 import { ADMIN_CB_BOOKINGS, ADMIN_CB_STATS, ADMIN_CB_EXPORT, getAdminPanelKeyboard } from './admin-panel';
@@ -336,14 +337,16 @@ export async function handleAdminMenuCallback(ctx: CallbackCtx, data: string): P
 
       const details =
         `📋 <b>Детали бронирования</b>\n\n` +
-        `👤 <b>Клиент:</b> ${profile?.full_name || 'Unknown'}\n` +
+        // Client-typed fields are escaped: a "<" in a name used to break the
+        // HTML parse and the card was not shown at all.
+        `👤 <b>Клиент:</b> ${escapeHtml(profile?.full_name || 'Клиент')}\n` +
         `📱 <b>Телефон:</b> ${phoneDisplay}\n` +
-        `🐕 <b>Питомец:</b> ${pet?.name || '-'} (${pet?.breed || 'порода не указана'})\n` +
+        `🐕 <b>Питомец:</b> ${escapeHtml(pet?.name || '-')} (${escapeHtml(pet?.breed || 'порода не указана')})\n` +
         `📅 <b>Даты:</b> ${format(parseISO(booking.start_date), 'dd.MM.yyyy')} - ${format(parseISO(booking.end_date), 'dd.MM.yyyy')}\n` +
-        `🛎 <b>Услуга:</b> ${booking.service_type}\n` +
+        `🛎 <b>Услуга:</b> ${escapeHtml(getServiceName(booking.service_type as ServiceType))}\n` +
         `💰 <b>Сумма:</b> ${booking.total_price} GEL\n` +
         `📊 <b>Статус:</b> ${statusText[booking.status] || booking.status}\n` +
-        (booking.notes ? `\n💬 <b>Заметки:</b> ${booking.notes}` : '');
+        (booking.notes ? `\n💬 <b>Заметки:</b> ${escapeHtml(booking.notes)}` : '');
 
       const buttons = [];
       if (booking.status === 'pending') {
