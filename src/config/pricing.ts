@@ -16,6 +16,8 @@ export interface Service {
   pricePerDay: number;    // GEL за единицу (unit): день, час или раз
   minDays: number;        // Минимум единиц: дней (передержка) или часов в день (визиты)
   unit: PriceUnit;
+  /** Home visits: minimum length of one visit in minutes (set in /admin). */
+  minVisitMinutes?: number;
   icon: string;           // Lucide icon name
 }
 
@@ -55,6 +57,7 @@ export const PRICING: PricingConfig = {
       pricePerDay: 15, // за час
       minDays: 2, // минимум часов в день
       unit: 'hour',
+      minVisitMinutes: 60, // минимум одного визита
       icon: 'Home',
     },
     grooming: {

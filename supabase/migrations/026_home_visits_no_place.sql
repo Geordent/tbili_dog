@@ -270,3 +270,48 @@ UPDATE public.services
        name_en = 'Pet sitting at your home',
        description_ru = 'Приедем к вам домой: покормим, погуляем, поиграем. Оплата почасовая'
  WHERE id = 'daycare';
+
+-- 6. Minimum length of one home visit, set in /admin (default 1 hour).
+--    The settings RPC learns the field; COALESCE keeps the value when an
+--    older client omits it. Same signature, so the grants stay.
+ALTER TABLE public.services
+    ADD COLUMN IF NOT EXISTS min_visit_minutes INTEGER NOT NULL DEFAULT 60;
+DO $$ BEGIN
+    ALTER TABLE public.services ADD CONSTRAINT services_min_visit_minutes_ok
+        CHECK (min_visit_minutes BETWEEN 30 AND 600 AND min_visit_minutes % 30 = 0);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION public.update_business_settings(
+    p_services JSONB,
+    p_settings JSONB
+)
+RETURNS VOID AS $$
+DECLARE
+    svc JSONB;
+BEGIN
+    FOR svc IN SELECT jsonb_array_elements(p_services)
+    LOOP
+        UPDATE public.services SET
+            price_per_day    = (svc->>'price_per_day')::NUMERIC,
+            min_days         = (svc->>'min_days')::INTEGER,
+            active           = (svc->>'active')::BOOLEAN,
+            price_on_request = (svc->>'price_on_request')::BOOLEAN,
+            price_from       = COALESCE((svc->>'price_from')::BOOLEAN, price_from),
+            min_visit_minutes = COALESCE((svc->>'min_visit_minutes')::INTEGER, min_visit_minutes)
+        WHERE id = svc->>'id';
+    END LOOP;
+
+    UPDATE public.app_settings SET
+        week_discount       = (p_settings->>'week_discount')::INTEGER,
+        second_pet_discount = (p_settings->>'second_pet_discount')::INTEGER,
+        max_capacity        = (p_settings->>'max_capacity')::INTEGER,
+        max_per_owner       = (p_settings->>'max_per_owner')::INTEGER,
+        contact_phone       = p_settings->>'contact_phone',
+        contact_instagram   = p_settings->>'contact_instagram',
+        contact_telegram    = p_settings->>'contact_telegram',
+        pricing_mode        = p_settings->>'pricing_mode',
+        announcement        = p_settings->>'announcement'
+    WHERE id = 1;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public, pg_temp;

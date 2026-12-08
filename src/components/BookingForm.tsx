@@ -187,7 +187,8 @@ export default function BookingForm({
   // boarding calendar.
   const isVisits = serviceTypes.includes('daycare');
   const minVisitHours = pricing.services.daycare?.minDays ?? 1;
-  const slotsCheck = validateSlots(visitSlots);
+  const minVisitMinutes = pricing.services.daycare?.minVisitMinutes ?? 60;
+  const slotsCheck = validateSlots(visitSlots, minVisitMinutes);
   const visitHours = slotsCheck.ok ? slotsCheck.hours : 0;
 
   // ============================================
@@ -634,7 +635,7 @@ export default function BookingForm({
 
           <div className="mt-5">
             <p className="text-sm font-medium text-gray-700 mb-1">{t('visits.timeTitle')}</p>
-            <VisitClock value={visitSlots} onChange={setVisitSlots} minHours={minVisitHours} locale={locale} />
+            <VisitClock value={visitSlots} onChange={setVisitSlots} minHours={minVisitHours} minVisitMinutes={minVisitMinutes} locale={locale} />
           </div>
 
           {priceCalculation && visitHours > 0 && (

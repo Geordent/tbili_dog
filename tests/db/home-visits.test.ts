@@ -117,3 +117,30 @@ describe('026: home visits and grooming take no place', () => {
     expect(await unavailable(db)).toBe(1);
   }, 60_000);
 });
+
+describe('026: minimum visit length setting', () => {
+  it('defaults to 60, saved by the settings RPC, bounded to 30-minute steps', async () => {
+    const db = await createTestDb();
+    const r0 = await db.query<{ m: number }>(`SELECT min_visit_minutes AS m FROM services WHERE id = 'daycare'`);
+    expect(r0.rows[0].m).toBe(60);
+    const settings = await db.query<{ s: unknown }>(`SELECT to_jsonb(a) - 'id' - 'updated_at' AS s FROM app_settings a WHERE id = 1`);
+    await asRole(db, 'service_role', () =>
+      db.query(`SELECT update_business_settings($1::jsonb, $2::jsonb)`, [
+        JSON.stringify([{ id: 'daycare', price_per_day: 15, min_days: 2, active: true, price_on_request: false, price_from: true, min_visit_minutes: 90 }]),
+        JSON.stringify(settings.rows[0].s),
+      ])
+    );
+    const r1 = await db.query<{ m: number; p: string }>(`SELECT min_visit_minutes AS m, price_per_day AS p FROM services WHERE id = 'daycare'`);
+    expect(r1.rows[0].m).toBe(90);
+    // an older client without the field keeps the value
+    await asRole(db, 'service_role', () =>
+      db.query(`SELECT update_business_settings($1::jsonb, $2::jsonb)`, [
+        JSON.stringify([{ id: 'daycare', price_per_day: 15, min_days: 2, active: true, price_on_request: false }]),
+        JSON.stringify(settings.rows[0].s),
+      ])
+    );
+    const r2 = await db.query<{ m: number }>(`SELECT min_visit_minutes AS m FROM services WHERE id = 'daycare'`);
+    expect(r2.rows[0].m).toBe(90);
+    await expect(db.query(`UPDATE services SET min_visit_minutes = 45 WHERE id = 'daycare'`)).rejects.toThrow(/check constraint/);
+  }, 60_000);
+});

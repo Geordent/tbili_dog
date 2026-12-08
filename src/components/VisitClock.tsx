@@ -94,11 +94,14 @@ export default function VisitClock({
   value,
   onChange,
   minHours,
+  minVisitMinutes = 60,
   locale,
 }: {
   value: VisitSlot[];
   onChange: (slots: VisitSlot[]) => void;
   minHours: number;
+  /** Minimum length of one visit (minutes), from /admin. */
+  minVisitMinutes?: number;
   locale: 'ru' | 'en' | 'ka';
 }) {
   const t = useTranslations('visits');
@@ -130,9 +133,13 @@ export default function VisitClock({
     const e = Math.max(pendingStart, m);
     setPendingStart(null);
     const next = [...value, { start: fromMinutes(s), end: fromMinutes(e) }];
-    const r = validateSlots(next);
+    const r = validateSlots(next, minVisitMinutes);
     if (!r.ok) {
-      setError(t(`err.${r.error}`));
+      setError(
+        r.error === 'short'
+          ? t('err.shortN', { hours: formatHours(minVisitMinutes / 60, locale) })
+          : t(`err.${r.error}`)
+      );
       return;
     }
     onChange(r.slots);
@@ -292,7 +299,9 @@ export default function VisitClock({
       </svg>
 
       <p className="text-center text-xs text-gray-500 mt-1">
-        {pendingStart === null ? t('clockHint') : t('pickEnd', { time: fromMinutes(pendingStart) })}
+        {pendingStart === null
+          ? t('clockHintN', { hours: formatHours(minVisitMinutes / 60, locale) })
+          : t('pickEnd', { time: fromMinutes(pendingStart) })}
       </p>
       {error && <p className="text-center text-xs text-red-600 mt-1">{error}</p>}
 

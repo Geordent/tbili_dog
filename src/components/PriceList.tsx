@@ -78,8 +78,11 @@ export default function PriceList({
                         ? t(priceFrom ? 'fromPerOnce' : 'perOnce', { price })
                         : t(priceFrom ? 'fromPerDay' : 'perDay', { price })}
                 </p>
-                {!onRequest && service.unit === 'hour' && service.minDays > 1 && (
-                  <p className="text-xs text-gray-400 mt-2">{t('minHours', { hours: service.minDays })}</p>
+                {!onRequest && service.unit === 'hour' && (
+                  <p className="text-xs text-gray-400 mt-2">
+                    {t('minVisit', { hours: String((service.minVisitMinutes ?? 60) / 60).replace('.', ',') })}
+                    {service.minDays > 1 ? `, ${t('minHours', { hours: service.minDays })}` : ''}
+                  </p>
                 )}
                 {!onRequest && service.unit === 'day' && service.minDays > 1 && (
                   <p className="text-xs text-gray-400 mt-2">{t('minDays', { days: service.minDays })}</p>

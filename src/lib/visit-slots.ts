@@ -39,8 +39,11 @@ export function fromMinutes(n: number): string {
 
 export type SlotsError = 'none' | 'format' | 'range' | 'order' | 'short' | 'overlap' | 'gap' | 'tooMany' | 'tooLong';
 
-/** Validate and normalize (sorted). */
-export function validateSlots(slots: unknown): { ok: true; slots: VisitSlot[]; hours: number } | { ok: false; error: SlotsError } {
+/** Validate and normalize (sorted). `minVisitMin`: minimum length of one visit (admin setting). */
+export function validateSlots(
+  slots: unknown,
+  minVisitMin: number = MIN_VISIT_MIN
+): { ok: true; slots: VisitSlot[]; hours: number } | { ok: false; error: SlotsError } {
   if (!Array.isArray(slots) || slots.length === 0) return { ok: false, error: 'none' };
   if (slots.length > MAX_VISITS_PER_DAY) return { ok: false, error: 'tooMany' };
   const parsed: { s: number; e: number }[] = [];
@@ -52,7 +55,7 @@ export function validateSlots(slots: unknown): { ok: true; slots: VisitSlot[]; h
     if (s === null || e === null || s % SLOT_STEP_MIN || e % SLOT_STEP_MIN) return { ok: false, error: 'format' };
     if (s < DAY_START_MIN || e > DAY_END_MIN) return { ok: false, error: 'range' };
     if (e <= s) return { ok: false, error: 'order' };
-    if (e - s < MIN_VISIT_MIN) return { ok: false, error: 'short' };
+    if (e - s < minVisitMin) return { ok: false, error: 'short' };
     parsed.push({ s, e });
   }
   parsed.sort((a, b) => a.s - b.s);
@@ -109,15 +112,19 @@ export type VisitPlan =
 export function checkVisitPlan(
   services: readonly string[],
   rawSlots: unknown,
-  minHoursPerDay: number
+  minHoursPerDay: number,
+  minVisitMin: number = MIN_VISIT_MIN
 ): VisitPlan {
   const visits = services.includes('daycare');
   if (visits && services.includes('hotel')) {
     return { ok: false, error: 'Передержку и присмотр у вас дома нельзя заказать вместе' };
   }
   if (!visits) return { ok: true, slots: null, hoursPerDay: null };
-  const r = validateSlots(rawSlots);
-  if (!r.ok) return { ok: false, error: SLOT_ERROR_TEXT[r.error] };
+  const r = validateSlots(rawSlots, minVisitMin);
+  if (!r.ok) {
+    if (r.error === 'short') return { ok: false, error: `Визит не может быть короче ${formatHours(minVisitMin / 60)} ч` };
+    return { ok: false, error: SLOT_ERROR_TEXT[r.error] };
+  }
   if (r.hours < minHoursPerDay) {
     return { ok: false, error: `Минимальный заказ ${formatHours(minHoursPerDay)} ч в день` };
   }

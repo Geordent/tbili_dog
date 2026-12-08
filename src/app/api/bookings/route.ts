@@ -391,7 +391,7 @@ export async function POST(request: NextRequest) {
       );
     // Home visits: not together with boarding, valid visit times, at least
     // the minimum hours per day set in /admin (src/lib/visit-slots.ts).
-    const visitPlan = checkVisitPlan(selectedServices, data.visitSlots, pricingConfig.services.daycare.minDays);
+    const visitPlan = checkVisitPlan(selectedServices, data.visitSlots, pricingConfig.services.daycare.minDays, pricingConfig.services.daycare.minVisitMinutes);
     if (!visitPlan.ok) {
       return NextResponse.json({ error: visitPlan.error }, { status: 400 });
     }

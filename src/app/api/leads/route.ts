@@ -184,7 +184,7 @@ export async function POST(request: NextRequest) {
     // Same quote as the form and /api/bookings (seasonal periods + week
     // discount; the old per-day sum here ignored the week discount).
     // Home visits: not together with boarding, valid times, minimum hours.
-    const visitPlan = checkVisitPlan(chosen, data.visitSlots, pricingConfig.services.daycare.minDays);
+    const visitPlan = checkVisitPlan(chosen, data.visitSlots, pricingConfig.services.daycare.minDays, pricingConfig.services.daycare.minVisitMinutes);
     if (!visitPlan.ok) {
       return NextResponse.json({ error: visitPlan.error }, { status: 400 });
     }

@@ -104,3 +104,17 @@ describe('checkVisitPlan', () => {
     });
   });
 });
+
+describe('minimum visit length from /admin', () => {
+  it('validateSlots honours the setting', () => {
+    expect(validateSlots([{ start: '10:00', end: '11:00' }], 90)).toEqual({ ok: false, error: 'short' });
+    expect(validateSlots([{ start: '10:00', end: '11:30' }], 90).ok).toBe(true);
+    expect(validateSlots([{ start: '10:00', end: '10:30' }], 30).ok).toBe(true);
+  });
+  it('checkVisitPlan says the configured minimum', () => {
+    expect(checkVisitPlan(['daycare'], [{ start: '10:00', end: '11:00' }], 1, 90)).toEqual({
+      ok: false,
+      error: 'Визит не может быть короче 1,5 ч',
+    });
+  });
+});

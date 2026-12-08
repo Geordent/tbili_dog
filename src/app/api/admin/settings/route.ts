@@ -27,6 +27,8 @@ const settingsSchema = z.object({
       price_on_request: z.boolean().default(false),
       // "from X / day" on the site (display only).
       price_from: z.boolean().default(false),
+      // Home visits: minimum length of one visit, 30-minute steps (migration 026).
+      min_visit_minutes: z.number().int().min(30).max(600).multipleOf(30).optional(),
     })
   ),
   settings: z.object({
@@ -53,7 +55,7 @@ export async function GET() {
 
   const db = adminDb();
   const [{ data: services }, { data: settings }] = await Promise.all([
-    db.from('services').select('id, price_per_day, min_days, active, sort_order, price_on_request, price_from').order('sort_order'),
+    db.from('services').select('id, price_per_day, min_days, active, sort_order, price_on_request, price_from, min_visit_minutes').order('sort_order'),
     db.from('app_settings').select('*').eq('id', 1).maybeSingle(),
   ]);
 

@@ -106,7 +106,8 @@
     "fromPerHour": "from {price} ₾ / hour",
     "perOnce": "{price} ₾",
     "fromPerOnce": "from {price} ₾",
-    "minHours": "Minimum {hours} h per day"
+    "minHours": "at least {hours} h per day",
+    "minVisit": "A visit from {hours} h"
   },
   "payment": {
     "cash": "Cash on check-in",
@@ -292,12 +293,14 @@
       "overlap": "Visits must not overlap",
       "gap": "At least 2 hours between visits",
       "tooMany": "At most 2 visits per day",
-      "tooLong": "Too many hours per day"
+      "tooLong": "Too many hours per day",
+      "shortN": "A visit is at least {hours} h"
     },
     "reviewTitle": "Check your order",
     "reviewText": "If everything is right, tap “Send order”. We will confirm the time when we contact you.",
     "reviewHours": "Hours",
     "reviewEdit": "Edit",
-    "reviewSend": "Send order"
+    "reviewSend": "Send order",
+    "clockHintN": "Tap the visit start time, then the end time. 30-minute steps, a visit is at least {hours} h"
   }
 }
