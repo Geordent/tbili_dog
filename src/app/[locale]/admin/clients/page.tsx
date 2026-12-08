@@ -55,7 +55,11 @@ export default async function ClientsPage({ params }: PageProps) {
   const capped = (profiles?.length ?? 0) >= CLIENTS_LIMIT;
 
   const emailById = new Map<string, string>();
-  for (const u of usersRes.data?.users ?? []) emailById.set(u.id, u.email ?? '');
+  const confirmedById = new Map<string, boolean>();
+  for (const u of usersRes.data?.users ?? []) {
+    emailById.set(u.id, u.email ?? '');
+    confirmedById.set(u.id, !!u.email_confirmed_at);
+  }
 
   const petsByOwner = new Map<string, { name: string; breed: string | null }[]>();
   for (const p of pets ?? []) {
@@ -88,6 +92,8 @@ export default async function ClientsPage({ params }: PageProps) {
     phone: p.phone ?? null,
     telegram: p.telegram_username ?? null,
     email: emailById.get(p.auth_user_id) ?? '',
+    hasAccount: !!p.auth_user_id,
+    emailConfirmed: p.auth_user_id ? confirmedById.get(p.auth_user_id) ?? false : false,
     createdAt: p.created_at ?? null,
     isAdmin: p.role === 'admin',
     pets: petsByOwner.get(p.id) ?? [],
@@ -127,7 +133,7 @@ export default async function ClientsPage({ params }: PageProps) {
           <p className="text-sm text-gray-500 mt-1">Зарегистрированные пользователи сайта</p>
         </div>
 
-        <ClientsTable clients={clients} capped={capped} limit={CLIENTS_LIMIT} />
+        <ClientsTable clients={clients} capped={capped} limit={CLIENTS_LIMIT} selfProfileId={admin.profileId} />
       </div>
     </div>
   );

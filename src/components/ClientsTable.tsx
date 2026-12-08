@@ -1,7 +1,7 @@
 'use client';
 
 // ============================================
-// ClientsTable — read-only registered clients list with search
+// ClientsTable — clients list with search; account access actions per client
 // ============================================
 
 import { useState, useMemo } from 'react';
@@ -16,6 +16,7 @@ import {
   Calendar,
   ShieldCheck,
 } from 'lucide-react';
+import ClientAccessPanel from './ClientAccessPanel';
 
 export interface ClientPet {
   name: string;
@@ -37,6 +38,9 @@ export interface ClientRow {
   phone: string | null;
   telegram: string | null;
   email: string;
+  /** Has a login account (auth user); guests from booking forms do not. */
+  hasAccount: boolean;
+  emailConfirmed: boolean;
   createdAt: string | null;
   isAdmin: boolean;
   pets: ClientPet[];
@@ -70,10 +74,12 @@ export default function ClientsTable({
   clients,
   capped = false,
   limit,
+  selfProfileId,
 }: {
   clients: ClientRow[];
   capped?: boolean;
   limit?: number;
+  selfProfileId?: string;
 }) {
   const [query, setQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -182,6 +188,27 @@ export default function ClientsTable({
                         Регистрация: {fmtDate(c.createdAt)}
                       </span>
                     </div>
+
+                    {/* Login account: new password / confirm email / delete */}
+                    {c.hasAccount ? (
+                      <ClientAccessPanel
+                        profileId={c.id}
+                        emailConfirmed={c.emailConfirmed}
+                        bookingsCount={c.bookings.length}
+                        canDelete={!c.isAdmin && c.id !== selfProfileId}
+                        deleteBlockedReason={
+                          c.id === selfProfileId
+                            ? 'Это ваш аккаунт'
+                            : c.isAdmin
+                              ? 'Администратора удалить нельзя, сначала снимите роль'
+                              : undefined
+                        }
+                      />
+                    ) : (
+                      <p className="text-xs text-gray-400">
+                        Гостевой клиент, аккаунта для входа нет (оставлял заявку без регистрации).
+                      </p>
+                    )}
 
                     {/* Pets */}
                     <div>

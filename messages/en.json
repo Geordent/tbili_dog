@@ -235,5 +235,11 @@
     "signupDisabled": "Email sign-up is temporarily unavailable. Sign in with Google or message us on Telegram.",
     "unknown": "Something went wrong. Please try again.",
     "checkEmail": "We sent you an email with a confirmation link. Open it to finish signing up."
+  },
+  "forgotPassword": {
+    "title": "Forgot your password?",
+    "text": "Message us on Telegram and we will help you get back in. Tell us the email you signed up with.",
+    "button": "Message us on Telegram",
+    "hint": "If you signed in with Google, just use “Sign in with Google” on the login page."
   }
 }
