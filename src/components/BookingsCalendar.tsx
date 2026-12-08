@@ -283,6 +283,16 @@ export default function BookingsCalendar() {
     setShowForm(true);
   };
 
+  const unreachableText = (id: string) => {
+    const b = bookings.find((x) => x.id === id);
+    const contact = [b?.profiles?.phone, b?.profiles?.telegram_username ? `@${b.profiles.telegram_username.replace(/^@/, '')}` : null]
+      .filter(Boolean)
+      .join(', ');
+    return `Клиент не получил уведомление в Telegram (не привязан)${contact ? `, контакты: ${contact}` : ''}.`;
+  };
+  const waitingText = (n: number) =>
+    `На эти дни мест больше нет, а ждут ответа ещё заявок: ${n}. Список отправлен в Telegram, отклоните их или согласуйте другие даты.`;
+
   const submitForm = async () => {
     if (busy) return;
     setBusy(true);
@@ -307,6 +317,12 @@ export default function BookingsCalendar() {
           });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Ошибка');
+      const notes: string[] = [];
+      if (editingId && data.clientNotified === false) {
+        notes.push(`${unreachableText(editingId)} Новые даты сообщите ему сами.`);
+      }
+      if (data.waitingOnFullDays > 0) notes.push(waitingText(data.waitingOnFullDays));
+      setNotice(notes.join(' '));
       setShowForm(false);
       await refresh();
     } catch (e) {
@@ -329,15 +345,10 @@ export default function BookingsCalendar() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Ошибка');
-      if (data.clientNotified === false) {
-        const b = bookings.find((x) => x.id === id);
-        const contact = [b?.profiles?.phone, b?.profiles?.telegram_username ? `@${b.profiles.telegram_username.replace(/^@/, '')}` : null]
-          .filter(Boolean)
-          .join(', ');
-        setNotice(
-          `Клиент не получил уведомление в Telegram (не привязан). Сообщите ему сами${contact ? `: ${contact}` : ''}.`
-        );
-      }
+      const notes: string[] = [];
+      if (data.clientNotified === false) notes.push(`${unreachableText(id)} Сообщите ему сами.`);
+      if (data.waitingOnFullDays > 0) notes.push(waitingText(data.waitingOnFullDays));
+      setNotice(notes.join(' '));
       setReasonFor(null);
       await refresh();
     } catch (e) {

@@ -129,6 +129,42 @@ const STATUS_MESSAGES: Record<string, (ref: string, reason: string | null) => st
 };
 
 /**
+ * Tell the client their booking dates were changed by an admin.
+ * Same return contract as notifyClientBookingStatus (false = unreachable).
+ */
+export async function notifyClientBookingDates(
+  db: Db,
+  bookingId: string,
+  oldDates: { start: string; end: string },
+  newDates: { start: string; end: string }
+): Promise<boolean> {
+  try {
+    const { data: booking } = await db
+      .from('bookings')
+      .select('id, user_id, status')
+      .eq('id', bookingId)
+      .single();
+    if (!booking?.user_id) return false;
+
+    const chatId = await resolveClientTelegramId(db, booking.user_id as string);
+    if (!chatId) return false;
+
+    const statusLine =
+      booking.status === 'confirmed' ? 'Бронь остаётся подтверждённой.' : 'Заявка ждёт подтверждения.';
+    const text =
+      `📅 <b>Даты брони изменены</b>\n\n` +
+      `Номер: <b>#${shortRef(bookingId)}</b>\n` +
+      `Было: ${fmtDate(oldDates.start)} — ${fmtDate(oldDates.end)}\n` +
+      `Стало: <b>${fmtDate(newDates.start)} — ${fmtDate(newDates.end)}</b>\n\n` +
+      `${statusLine} Если даты не подходят, напишите нам.`;
+    return await sendTelegramDM(chatId, text);
+  } catch (e) {
+    console.error('[NOTIFY] notifyClientBookingDates failed:', e);
+    return false;
+  }
+}
+
+/**
  * Notify the client about a booking status change.
  * Returns true if a Telegram message was delivered, false if the client could
  * not be reached (no linked Telegram / send failed), null for statuses without

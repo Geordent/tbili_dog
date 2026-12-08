@@ -9,7 +9,8 @@ import { z } from 'zod';
 import { getAdminContext } from '@/lib/admin';
 import { todayInTbilisi } from '@/lib/dates';
 import { validateStayRange, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
-import { notifyClientBookingStatus } from '@/lib/telegram-notify';
+import { notifyClientBookingDates, notifyClientBookingStatus } from '@/lib/telegram-notify';
+import { reportWaitingOnFullDays } from '@/lib/full-days';
 import { MAX_STATUS_REASON } from '@/lib/booking-reasons';
 
 function adminDb() {
@@ -169,5 +170,28 @@ export async function PATCH(
     }
   }
 
-  return NextResponse.json({ success: true, clientNotified });
+  // New dates on a live booking: tell the client (status messages above do
+  // not mention dates). Skipped when the same edit cancels / rejects it.
+  const newStart = p.startDate ?? (current.start_date as string);
+  const newEnd = p.endDate ?? (current.end_date as string);
+  const datesChanged = newStart !== current.start_date || newEnd !== current.end_date;
+  const finalStatus = p.status ?? (current.status as string);
+  if (datesChanged && (finalStatus === 'pending' || finalStatus === 'confirmed')) {
+    const delivered = await notifyClientBookingDates(
+      db,
+      id,
+      { start: current.start_date as string, end: current.end_date as string },
+      { start: newStart, end: newEnd }
+    );
+    clientNotified = clientNotified === false ? false : delivered;
+  }
+
+  // Confirmed now (or moved while confirmed): requests still waiting on days
+  // that just became full -> hint in the admin chat + count for the UI.
+  const waitingOnFullDays =
+    finalStatus === 'confirmed' && (p.status === 'confirmed' || datesChanged)
+      ? await reportWaitingOnFullDays(db, id)
+      : 0;
+
+  return NextResponse.json({ success: true, clientNotified, waitingOnFullDays });
 }

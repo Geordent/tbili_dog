@@ -21,6 +21,7 @@ import {
 import { notifyClientBookingStatus } from '@/lib/telegram-notify';
 import { REJECT_REASON_BUTTONS, reasonFromCode } from '@/lib/booking-reasons';
 import { firstMessageReply } from '@/lib/bot-texts';
+import { reportWaitingOnFullDays } from '@/lib/full-days';
 
 // ============================================
 // RATE LIMITING
@@ -1360,6 +1361,8 @@ bot.on('callback_query:data', async (ctx) => {
       });
 
       console.log(`[CALLBACK] Booking ${bookingId} confirmed`);
+      // Requests still waiting on days this booking just filled -> hint.
+      await reportWaitingOnFullDays(supabase, bookingId);
       return;
     }
 
@@ -1479,6 +1482,8 @@ bot.on('callback_query:data', async (ctx) => {
       }
 
       console.log(`[CALLBACK] Booking ${bookingId} confirmed via notification`);
+      // Requests still waiting on days this booking just filled -> hint.
+      await reportWaitingOnFullDays(supabase, bookingId);
       return;
     }
 
@@ -1723,6 +1728,9 @@ bot.on('callback_query:data', async (ctx) => {
         );
         return;
       }
+
+      // Requests still waiting on days this booking just filled -> hint.
+      await reportWaitingOnFullDays(supabase, booking.id as string);
 
       // 4) Mark the lead converted.
       await supabase.from('leads').update({ status: 'converted' }).eq('id', leadId);
