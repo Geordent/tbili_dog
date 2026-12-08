@@ -280,10 +280,7 @@
     "noTime": "Choose the visit times",
     "overlap": "Visits must not overlap",
     "done": "Done",
-    "firstHalf": "First half of the day: 9:00 - 13:00",
-    "secondHalf": "Second half of the day: 13:00 - 20:00",
     "clockHint": "Tap the visit start time, then the end time. 30-minute steps, a visit is at least 1 hour",
-    "pickEnd": "Start {time}. Now tap the end time (you can switch AM / PM)",
     "err": {
       "none": "Choose the visit times",
       "format": "Invalid time",
@@ -301,11 +298,16 @@
     "reviewHours": "Hours",
     "reviewEdit": "Edit",
     "reviewSend": "Send order",
-    "clockHintN": "Tap the visit start time, then the end time. 30-minute steps, a visit is at least {hours} h",
-    "cancelPick": "Cancel",
-    "resetAll": "Clear all",
-    "dragHint": "To adjust, drag the white circle at the end of an arc or use − / + below",
-    "startLabel": "Start",
-    "endLabel": "End"
+    "watchHint": "Tap the dial to add a visit. Then drag the start and end dots or use the − and + buttons. 30-minute steps, a visit is at least {hours} h",
+    "watchHintEdit": "Drag the dots on the dial or use the − and + buttons. To add a second visit, tap a free time",
+    "start": "Start",
+    "end": "End",
+    "visitN": "Visit {n}",
+    "earlier": "Half an hour earlier",
+    "later": "Half an hour later",
+    "hoursShort": "h",
+    "dialLabel": "Watch face from 9:00 to 20:00",
+    "watchHintFull": "Drag the dots on the dial or use the − and + buttons",
+    "resetAll": "Clear all"
   }
 }

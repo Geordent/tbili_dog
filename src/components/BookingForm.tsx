@@ -122,6 +122,7 @@ export default function BookingForm({
   // Home visits: visit times (same every day) and the compact date picker.
   const [visitSlots, setVisitSlots] = useState<VisitSlot[]>([]);
   const [showVisitDates, setShowVisitDates] = useState(false);
+  const visitDatesRef = useRef<HTMLButtonElement>(null);
 
   // Form status
   const [status, setStatus] = useState<FormStatus>('idle');
@@ -589,6 +590,7 @@ export default function BookingForm({
 
           {/* Dates: compact, opens a small calendar */}
           <button
+            ref={visitDatesRef}
             type="button"
             onClick={() => setShowVisitDates((v) => !v)}
             className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-2xl border-2 border-orange-200 bg-orange-50 text-left hover:border-orange-300"
@@ -636,6 +638,22 @@ export default function BookingForm({
           <div className="mt-5">
             <p className="text-sm font-medium text-gray-700 mb-1">{t('visits.timeTitle')}</p>
             <VisitClock value={visitSlots} onChange={setVisitSlots} minHours={minVisitHours} minVisitMinutes={minVisitMinutes} locale={locale} />
+            {/* Dates can be changed without scrolling back up */}
+            <div className="mt-2 flex justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowVisitDates(true);
+                  visitDatesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-orange-700 bg-orange-50 hover:bg-orange-100"
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                {dateRange?.from
+                  ? `${format(dateRange.from, 'd MMM', { locale: dateLocale })}${dateRange.to && dateRange.to.getTime() !== dateRange.from.getTime() ? ` - ${format(dateRange.to, 'd MMM', { locale: dateLocale })}` : ''} · ${t('visits.changeDates')}`
+                  : t('visits.pickDates')}
+              </button>
+            </div>
           </div>
 
           {priceCalculation && visitHours > 0 && (
