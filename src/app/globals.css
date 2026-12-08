@@ -2,6 +2,51 @@
 @import "react-day-picker/dist/style.css";
 
 /* ============================================
+   BRAND PALETTE FOR TAILWIND 4
+   Tailwind 4 ignores tailwind.config.ts (no @config), so the brand colors
+   primary-* and sage-* used across the components generated no CSS at all
+   (elements had no color). And its default orange-* is a wide-gamut OKLCH
+   palette, noticeably hotter than the brand orange of the hero heading.
+   Here: orange-* = primary-* = the brand orange (same hex as --color-primary
+   and the hero gradient), sage-* as designed in tailwind.config.ts.
+   Red / green / amber stay default: they carry their own meaning.
+   ============================================ */
+@theme {
+  --color-orange-50: #fff7ed;
+  --color-orange-100: #ffedd5;
+  --color-orange-200: #fed7aa;
+  --color-orange-300: #fdba74;
+  --color-orange-400: #fb923c;
+  --color-orange-500: #f97316;
+  --color-orange-600: #ea580c;
+  --color-orange-700: #c2410c;
+  --color-orange-800: #9a3412;
+  --color-orange-900: #7c2d12;
+
+  --color-primary-50: #fff7ed;
+  --color-primary-100: #ffedd5;
+  --color-primary-200: #fed7aa;
+  --color-primary-300: #fdba74;
+  --color-primary-400: #fb923c;
+  --color-primary-500: #f97316;
+  --color-primary-600: #ea580c;
+  --color-primary-700: #c2410c;
+  --color-primary-800: #9a3412;
+  --color-primary-900: #7c2d12;
+
+  --color-sage-50: #f6f9f6;
+  --color-sage-100: #e8f0e9;
+  --color-sage-200: #d1e1d4;
+  --color-sage-300: #a7c4aa;
+  --color-sage-400: #84a98c;
+  --color-sage-500: #6b8e73;
+  --color-sage-600: #547159;
+  --color-sage-700: #435a47;
+  --color-sage-800: #384a3b;
+  --color-sage-900: #2f3d32;
+}
+
+/* ============================================
    DESIGN SYSTEM VARIABLES
    ============================================ */
 :root {

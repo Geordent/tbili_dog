@@ -69,7 +69,8 @@ export default function PriceList({
                 </div>
                 <h4 className="text-lg font-bold text-gray-900 mb-1">{ts(`${key}.name`)}</h4>
                 <p className="text-sm text-gray-500 mb-4 flex-1">{ts(`${key}.description`)}</p>
-                <p className="text-2xl font-extrabold text-orange-600">
+                {/* Same soft orange gradient as the hero heading (owner's choice) */}
+                <p className="text-2xl font-bold text-gradient">
                   {onRequest
                     ? t('onRequest')
                     : service.unit === 'hour'
