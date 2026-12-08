@@ -15,7 +15,8 @@ name: DB backup
 #
 # Restore: download the artifact, then
 #   gpg --batch --passphrase "$BACKUP_PASSPHRASE" -d tbilidog-db-<stamp>.tar.gz.gpg | tar xz
-#   psql "$TARGET_DB_URL" -f roles.sql -f schema.sql -f data.sql
+#   pg_restore --no-owner --no-privileges -d "$TARGET_DB_URL" tbilidog.dump   (pg_restore 17)
+# (contents.txt in the archive lists what the dump holds.)
 # Not covered: Storage objects (pet photos) — back those up separately if needed.
 
 on:
@@ -48,22 +49,49 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: supabase/setup-cli@v1
+      # pg_dump must match the server major version (Postgres 17). Installed
+      # from the official PostgreSQL apt repo. The Supabase CLI was used
+      # before, but `setup-cli` resolving "latest" hit GitHub API rate limits.
+      - name: Install pg_dump 17
         if: steps.cfg.outputs.enabled == 'true'
-        with:
-          version: latest
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
 
-      - name: Dump roles, schema and data
+      - name: Dump public, auth and storage schemas
         if: steps.cfg.outputs.enabled == 'true'
         run: |
           set -euo pipefail
           mkdir -p dump
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/roles.sql --role-only
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/schema.sql
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/data.sql --use-copy --data-only
-          # Sanity: an empty data dump means something is wrong, fail loudly.
-          test -s dump/data.sql
-          grep -qE 'COPY "?public"?\."?bookings' dump/data.sql
+          PGBIN=/usr/lib/postgresql/17/bin
+          # Tolerate a secret pasted with spaces / newlines / quotes around it.
+          DB_URL=$(printf '%s' "$SUPABASE_DB_URL" | tr -d '\r\n' | sed -E "s/^[[:space:]\"']+//; s/[[:space:]\"']+\$//")
+          case "$DB_URL" in
+            postgresql://*|postgres://*) ;;
+            *)
+              # Print only yes/no facts, never any part of the value (password).
+              has() { case "$DB_URL" in *"$1"*) echo yes ;; *) echo no ;; esac; }
+              echo "::error::SUPABASE_DB_URL must start with postgresql:// (length ${#DB_URL}; contains '://': $(has '://'), '@': $(has '@'), 'pooler.supabase.com': $(has 'pooler.supabase.com'), 'host=': $(has 'host='))."
+              exit 1 ;;
+          esac
+          case "$DB_URL" in
+            *pooler.supabase.com*) ;;
+            *) echo "::warning::SUPABASE_DB_URL is not the Session pooler host (*.pooler.supabase.com); GitHub runners cannot reach the IPv6-only direct host." ;;
+          esac
+          # Same command as the manual backup (D:\tbilidog-backups\backup.ps1).
+          "$PGBIN/pg_dump" --dbname="$DB_URL" \
+            --schema=public --schema=auth --schema=storage \
+            --no-owner --no-privileges -Fc -f dump/tbilidog.dump
+          # Sanity: the archive must be readable and contain booking data.
+          "$PGBIN/pg_restore" --list dump/tbilidog.dump > dump/contents.txt
+          grep -qE 'TABLE DATA public bookings' dump/contents.txt
           ls -la dump
 
       - name: Encrypt
