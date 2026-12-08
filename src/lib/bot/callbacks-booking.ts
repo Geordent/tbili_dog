@@ -26,7 +26,7 @@ export async function handleBookingCallback(ctx: CallbackCtx, data: string): Pro
       // already cancelled (and told the client they were confirmed).
       const confirmed = await transitionBookingStatus(supabase, bookingId, ['pending'], 'confirmed');
       if (!confirmed.ok) {
-        await replyTransitionFailure(ctx, confirmed, 'подтвердить');
+        await replyTransitionFailure(ctx, confirmed, 'подтвердить', bookingId);
         return true;
       }
 
@@ -101,7 +101,7 @@ export async function handleBookingCallback(ctx: CallbackCtx, data: string): Pro
         reason
       );
       if (!rejected.ok) {
-        await replyTransitionFailure(ctx, rejected, 'отклонить');
+        await replyTransitionFailure(ctx, rejected, 'отклонить', bookingId);
         return true;
       }
 
