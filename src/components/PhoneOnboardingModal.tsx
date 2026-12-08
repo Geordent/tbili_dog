@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { Phone, Loader2, X, AlertCircle } from 'lucide-react';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import type { User } from '@supabase/supabase-js';
+import { loadDraft } from '@/lib/booking-draft';
 
 interface PhoneOnboardingModalProps {
   user: User;
@@ -21,6 +22,15 @@ export default function PhoneOnboardingModal({ user, onComplete }: PhoneOnboardi
   const [phone, setPhone] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Prefill: the phone typed at sign-up, or in the booking form before
+  // signing in (lib/booking-draft). The person only has to confirm it.
+  useEffect(() => {
+    const fromSignUp = typeof user.user_metadata?.phone === 'string' ? user.user_metadata.phone : '';
+    const fromDraft = loadDraft()?.phone ?? '';
+    const known = fromSignUp || fromDraft;
+    if (known) setPhone((cur) => cur || known);
+  }, [user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

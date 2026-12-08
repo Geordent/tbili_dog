@@ -12,6 +12,7 @@ import { Link, useRouter } from '@/i18n/routing';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { signInSchema, type SignInData } from '@/lib/validations';
 import { authErrorKey } from '@/lib/auth-errors';
+import { safeReturnTo } from '@/lib/return-to';
 import AuthCaptcha, { captchaEnabled, type AuthCaptchaHandle } from '@/components/AuthCaptcha';
 import { Mail, Lock, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 
@@ -23,6 +24,11 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const captchaRef = useRef<AuthCaptchaHandle>(null);
+  // Where to go after sign-in (e.g. back to the booking form), internal paths only.
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  useEffect(() => {
+    setReturnTo(safeReturnTo(new URLSearchParams(window.location.search).get('returnTo')));
+  }, []);
 
   // Check for error in URL (from OAuth callback)
   useEffect(() => {
@@ -31,7 +37,8 @@ export default function LoginPage() {
     if (urlError) {
       setError(decodeURIComponent(urlError));
       // Clean up URL
-      window.history.replaceState({}, '', window.location.pathname);
+      params.delete('error');
+      window.history.replaceState({}, '', window.location.pathname + (params.toString() ? `?${params}` : ''));
     }
   }, []);
 
@@ -65,6 +72,11 @@ export default function LoginPage() {
         return;
       }
 
+      if (returnTo) {
+        // A full load so the page reads the new session (returnTo already has the locale).
+        window.location.assign(returnTo);
+        return;
+      }
       router.push('/dashboard');
       router.refresh();
     } catch {
@@ -83,9 +95,6 @@ export default function LoginPage() {
     try {
       const supabase = createSupabaseBrowser();
 
-      // Get the return URL from query params or default to dashboard
-      const searchParams = new URLSearchParams(window.location.search);
-      const returnTo = searchParams.get('returnTo') || '/dashboard';
 
       // Use NEXT_PUBLIC_SITE_URL if available, otherwise use window.location.origin
       const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
@@ -93,7 +102,7 @@ export default function LoginPage() {
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(returnTo)}`,
+          redirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(returnTo || '/dashboard')}`,
           queryParams: {
             access_type: 'offline',
             prompt: 'consent',
@@ -144,6 +153,13 @@ export default function LoginPage() {
           )}
 
           {/* Form */}
+{/* Came from the booking form: the request is kept and comes back after sign-in */}
+          {returnTo?.includes('resume=') && (
+            <div className="mb-6 p-3 bg-sage-50 border border-sage-200 rounded-xl text-sm text-sage-800">
+              {t('booking.authDraftHint')}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <div className="relative">
@@ -257,7 +273,7 @@ export default function LoginPage() {
           {/* Sign up link */}
           <p className="text-center text-sm text-gray-500 mt-6">
             {t('auth.noAccount')}{' '}
-            <Link href="/auth/register" className="text-primary-500 hover:text-primary-600 font-medium">
+            <Link href={returnTo ? `/auth/register?returnTo=${encodeURIComponent(returnTo)}` : '/auth/register'} className="text-primary-500 hover:text-primary-600 font-medium">
               {t('auth.signUp')}
             </Link>
           </p>

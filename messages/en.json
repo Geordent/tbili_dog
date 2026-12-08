@@ -76,7 +76,15 @@
     "sending": "Sending...",
     "days": "{count, plural, one {# day} other {# days}}",
     "discount": "Discount",
-    "loginRequired": "Please sign in or create an account to make a booking. This will allow you to track your reservations and manage your pets."
+    "loginRequired": "Please sign in or create an account to make a booking. This will allow you to track your reservations and manage your pets.",
+    "authPromptTitle": "One more step",
+    "authPromptText": "To send the request, sign in or create an account. You will see its status in your account, and we will be able to contact you.",
+    "authPromptRegister": "Create an account",
+    "authPromptLogin": "I have an account, sign in",
+    "authPromptSaved": "Everything you filled in is kept in this browser.",
+    "authPromptClose": "Close",
+    "authDraftHint": "Your request is saved. After signing in you will return to it and only need to press \"Book Now\".",
+    "draftRestored": "Your request is back. Check the details and press \"Book Now\"."
   },
   "services": {
     "hotel": {
@@ -228,7 +236,8 @@
     "datesFull": "Selected dates are fully booked",
     "maxPets": "You can book maximum 2 pets at once",
     "somethingWrong": "Something went wrong. Please try again.",
-    "unauthorized": "Please sign in to continue"
+    "unauthorized": "Please sign in to continue",
+    "fillMissing": "Please fill in: {fields}"
   },
   "authErrors": {
     "emailTaken": "This email is already registered. Sign in or use another email.",
