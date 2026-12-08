@@ -234,7 +234,9 @@
     "emailNotConfirmed": "Your email is not confirmed yet. Message us on Telegram and we will help you sign in.",
     "signupDisabled": "Email sign-up is temporarily unavailable. Sign in with Google or message us on Telegram.",
     "unknown": "Something went wrong. Please try again.",
-    "checkEmail": "We sent you an email with a confirmation link. Open it to finish signing up."
+    "checkEmail": "We sent you an email with a confirmation link. Open it to finish signing up.",
+    "captchaRequired": "Please confirm you are not a robot (tick the box above).",
+    "captchaFailed": "The “I am not a robot” check failed. Please tick the box again."
   },
   "forgotPassword": {
     "title": "Forgot your password?",
