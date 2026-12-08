@@ -96,6 +96,34 @@ export default function BookingsCalendar() {
   const [blocked, setBlocked] = useState<BlockedRange[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  // Booking to highlight when opened from a link (/admin/bookings?date=…&booking=…).
+  const [focusId, setFocusId] = useState<string | null>(null);
+
+  // Deep link from the client card in /admin/clients: open the month and day
+  // of that booking (a request far ahead was easy to miss otherwise).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const date = params.get('date');
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const d = parseISO(date);
+    if (Number.isNaN(d.getTime())) return;
+    setMonth(startOfMonth(d));
+    setSelectedDay(d);
+    const id = params.get('booking');
+    if (id && /^[0-9a-f-]{36}$/i.test(id)) setFocusId(id);
+  }, []);
+
+  // Once the linked booking is rendered, scroll it into view (once).
+  const [scrolledTo, setScrolledTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusId || scrolledTo === focusId) return;
+    const el = document.getElementById(`booking-${focusId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setScrolledTo(focusId);
+    }
+    // bookings / selectedDay: the element appears after the month is loaded.
+  }, [focusId, scrolledTo, bookings, selectedDay]);
 
   // create / edit form
   const [form, setForm] = useState({ ...emptyForm });
@@ -403,6 +431,7 @@ export default function BookingsCalendar() {
             onDayClick={(d) => {
               setSelectedDay(d);
               setShowForm(false);
+              setFocusId(null);
             }}
             locale={ru}
             showOutsideDays
@@ -701,7 +730,11 @@ export default function BookingsCalendar() {
                   // Past stay (checkout already passed) is frozen history.
                   const locked = completed || b.end_date < todayStr;
                   return (
-                    <li key={b.id} className="border border-gray-100 rounded-2xl p-4">
+                    <li
+                      key={b.id}
+                      id={`booking-${b.id}`}
+                      className={`border rounded-2xl p-4 ${b.id === focusId ? 'border-orange-400 ring-2 ring-orange-200' : 'border-gray-100'}`}
+                    >
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className={`text-xs px-2 py-0.5 rounded-full border ${STATUS_BADGE[b.status] || 'bg-gray-50 text-gray-500 border-gray-200'}`}>
                           {STATUS_LABELS[b.status] || b.status}
