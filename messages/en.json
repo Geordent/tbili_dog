@@ -279,7 +279,25 @@
     "noTime": "Choose the visit times",
     "overlap": "Visits must not overlap",
     "done": "Done",
-    "firstHalf": "Morning (AM)",
-    "secondHalf": "Afternoon and evening (PM)"
+    "firstHalf": "First half of the day: 9:00 - 13:00",
+    "secondHalf": "Second half of the day: 13:00 - 20:00",
+    "clockHint": "Tap the visit start time, then the end time. 30-minute steps, a visit is at least 1 hour",
+    "pickEnd": "Start {time}. Now tap the end time (you can switch AM / PM)",
+    "err": {
+      "none": "Choose the visit times",
+      "format": "Invalid time",
+      "range": "Visits are possible from 9:00 to 20:00",
+      "order": "The end must be after the start",
+      "short": "A visit is at least 1 hour",
+      "overlap": "Visits must not overlap",
+      "gap": "At least 2 hours between visits",
+      "tooMany": "At most 2 visits per day",
+      "tooLong": "Too many hours per day"
+    },
+    "reviewTitle": "Check your order",
+    "reviewText": "If everything is right, tap “Send order”. We will confirm the time when we contact you.",
+    "reviewHours": "Hours",
+    "reviewEdit": "Edit",
+    "reviewSend": "Send order"
   }
 }

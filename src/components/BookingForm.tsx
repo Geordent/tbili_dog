@@ -43,7 +43,7 @@ import type { ServiceRow } from '@/lib/settings';
 import type { Locale } from '@/i18n/config';
 import { Link } from '@/i18n/routing';
 import TelegramConnectNudge from '@/components/TelegramConnectNudge';
-import VisitPlanner from '@/components/VisitPlanner';
+import VisitClock from '@/components/VisitClock';
 import { validateSlots, formatHours, type VisitSlot } from '@/lib/visit-slots';
 
 // ============================================
@@ -364,6 +364,10 @@ export default function BookingForm({
   // Honeypot (anti-spam): hidden from people, simple bots fill it in.
   const honeypotRef = useRef<HTMLInputElement>(null);
 
+  // Home visits: a review step before sending (dates, visits, hours, total).
+  const [reviewData, setReviewData] = useState<BookingFormData | null>(null);
+  const reviewedRef = useRef(false);
+
   const onSubmit = async (data: BookingFormData) => {
     // Guard against double submission (rapid clicks / Enter spam)
     if (status === 'loading') return;
@@ -381,6 +385,14 @@ export default function BookingForm({
       setStatus('error');
       return;
     }
+
+    // First press: show the review window; "Отправить заказ" sends for real.
+    if (isVisits && !reviewedRef.current) {
+      setServerError('');
+      setReviewData(data);
+      return;
+    }
+    reviewedRef.current = false;
 
     setStatus('loading');
     setServerError('');
@@ -622,7 +634,7 @@ export default function BookingForm({
 
           <div className="mt-5">
             <p className="text-sm font-medium text-gray-700 mb-1">{t('visits.timeTitle')}</p>
-            <VisitPlanner value={visitSlots} onChange={setVisitSlots} minHours={minVisitHours} locale={locale} />
+            <VisitClock value={visitSlots} onChange={setVisitSlots} minHours={minVisitHours} locale={locale} />
           </div>
 
           {priceCalculation && visitHours > 0 && (
@@ -1109,6 +1121,74 @@ export default function BookingForm({
           </div>
         </div>
       </div>
+
+      {/* Review window for home visits: check dates and hours, then send. */}
+      {reviewData && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6">
+            <h3 className="text-lg font-bold text-gray-900 mb-1">{t('visits.reviewTitle')}</h3>
+            <p className="text-sm text-gray-500 mb-4">{t('visits.reviewText')}</p>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-500">{t('services.daycare.name')}</dt>
+                <dd className="font-medium text-gray-900 text-right">{reviewData.petName}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-500">{t('success.dates')}</dt>
+                <dd className="font-medium text-gray-900 text-right">
+                  {dateRange?.from && format(dateRange.from, 'd MMMM', { locale: dateLocale })}
+                  {dateRange?.to && dateRange.from && dateRange.to.getTime() !== dateRange.from.getTime()
+                    ? ` - ${format(dateRange.to, 'd MMMM yyyy', { locale: dateLocale })}`
+                    : dateRange?.from ? ` ${format(dateRange.from, 'yyyy')}` : ''}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-500">{t('visits.timeTitle')}</dt>
+                <dd className="font-medium text-gray-900 text-right">
+                  {visitSlots.map((s) => `${s.start}-${s.end}`).join(', ')}
+                </dd>
+              </div>
+              {priceCalculation && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-gray-500">{t('visits.reviewHours')}</dt>
+                  <dd className="font-medium text-gray-900 text-right">
+                    {t('visits.summary', { hours: formatHours(visitHours, locale), days: priceCalculation.days })}
+                  </dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-3 pt-2 border-t border-gray-100">
+                <dt className="font-bold text-gray-900">{t('booking.total')}</dt>
+                <dd className="font-bold text-primary-500 text-right">
+                  {selectedOnRequest
+                    ? (locale === 'en' ? 'by agreement' : locale === 'ru' ? 'по договорённости' : 'შეთანხმებით')
+                    : formatPrice(priceCalculation?.total || 0)}
+                </dd>
+              </div>
+            </dl>
+            <div className="flex gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => setReviewData(null)}
+                className="flex-1 py-3 rounded-xl border border-gray-200 text-gray-700 font-semibold hover:bg-gray-50"
+              >
+                {t('visits.reviewEdit')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const d = reviewData;
+                  setReviewData(null);
+                  reviewedRef.current = true;
+                  void onSubmit(d);
+                }}
+                className="flex-1 py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold hover:opacity-95"
+              >
+                {t('visits.reviewSend')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

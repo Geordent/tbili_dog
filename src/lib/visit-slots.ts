@@ -1,8 +1,11 @@
 // ============================================
 // Home visits ("Присмотр у вас дома", service id `daycare`): the client
-// picks visit times for each day, e.g. 08:00-10:00 and 18:00-21:00. Hours per
+// picks visit times for each day, e.g. 09:00-11:00 and 17:00-19:00. Hours per
 // day = sum of the visits, so gaps between visits are not paid.
 // Same schedule for every day of the selected range. 30-minute grid.
+// Rules (owner, docs/specs/home-visits.md): working hours 09:00-20:00, at
+// most 2 visits, each at least 1 hour, at least 2 hours between visits;
+// the minimum hours per day is set in /admin (services.min_days).
 // Pure functions, used by the form (display) and the API (authoritative).
 // ============================================
 
@@ -12,10 +15,14 @@ export interface VisitSlot {
 }
 
 export const SLOT_STEP_MIN = 30;
-export const DAY_START_MIN = 6 * 60; // 06:00, earliest visit
-export const DAY_END_MIN = 24 * 60; // 24:00, latest end
+export const DAY_START_MIN = 9 * 60; // 09:00, working hours start
+export const DAY_END_MIN = 20 * 60; // 20:00, latest end
+/** AM / PM split on the clock: 12 belongs to the first half. */
+export const NOON_SPLIT_MIN = 13 * 60;
 export const MAX_VISITS_PER_DAY = 2; // more visits do not pay off (travel)
-export const MAX_HOURS_PER_DAY = 16;
+export const MIN_VISIT_MIN = 60; // a visit is at least 1 hour
+export const MIN_GAP_MIN = 120; // at least 2 hours between visits
+export const MAX_HOURS_PER_DAY = 11; // the whole working day
 
 export function toMinutes(t: string): number | null {
   const m = /^(\d{2}):(\d{2})$/.exec(t);
@@ -30,7 +37,7 @@ export function fromMinutes(n: number): string {
   return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 }
 
-export type SlotsError = 'none' | 'format' | 'range' | 'order' | 'overlap' | 'tooMany' | 'tooLong';
+export type SlotsError = 'none' | 'format' | 'range' | 'order' | 'short' | 'overlap' | 'gap' | 'tooMany' | 'tooLong';
 
 /** Validate and normalize (sorted). */
 export function validateSlots(slots: unknown): { ok: true; slots: VisitSlot[]; hours: number } | { ok: false; error: SlotsError } {
@@ -45,11 +52,13 @@ export function validateSlots(slots: unknown): { ok: true; slots: VisitSlot[]; h
     if (s === null || e === null || s % SLOT_STEP_MIN || e % SLOT_STEP_MIN) return { ok: false, error: 'format' };
     if (s < DAY_START_MIN || e > DAY_END_MIN) return { ok: false, error: 'range' };
     if (e <= s) return { ok: false, error: 'order' };
+    if (e - s < MIN_VISIT_MIN) return { ok: false, error: 'short' };
     parsed.push({ s, e });
   }
   parsed.sort((a, b) => a.s - b.s);
   for (let i = 1; i < parsed.length; i++) {
     if (parsed[i].s < parsed[i - 1].e) return { ok: false, error: 'overlap' };
+    if (parsed[i].s - parsed[i - 1].e < MIN_GAP_MIN) return { ok: false, error: 'gap' };
   }
   const minutes = parsed.reduce((sum, p) => sum + (p.e - p.s), 0);
   if (minutes > MAX_HOURS_PER_DAY * 60) return { ok: false, error: 'tooLong' };
@@ -74,8 +83,10 @@ export function formatHours(hours: number, locale: 'ru' | 'en' | 'ka' = 'ru'): s
 export const SLOT_ERROR_TEXT: Record<SlotsError, string> = {
   none: 'Укажите время визитов',
   format: 'Время визита указано неверно',
-  range: 'Визиты возможны с 06:00 до 24:00',
+  range: 'Визиты возможны с 09:00 до 20:00',
   order: 'Конец визита должен быть позже начала',
+  short: 'Визит не может быть короче 1 часа',
+  gap: 'Между визитами должно быть не меньше 2 часов',
   overlap: 'Визиты не должны пересекаться',
   tooMany: `Не больше ${MAX_VISITS_PER_DAY} визитов в день`,
   tooLong: `Не больше ${MAX_HOURS_PER_DAY} часов в день`,
