@@ -4,6 +4,7 @@
 
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
+import { withBotId } from 'botid/next/config';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
@@ -67,4 +68,7 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withNextIntl(nextConfig);
+// withBotId adds the same-origin proxy rewrites for Vercel BotID (anti-spam on
+// the booking forms, see src/lib/form-guard.ts). Its path also needs to be
+// excluded from the i18n middleware (src/middleware.ts matcher).
+export default withBotId(withNextIntl(nextConfig));

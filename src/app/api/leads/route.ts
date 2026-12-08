@@ -17,6 +17,14 @@ import { PRICING, type ServiceType } from '@/config/pricing';
 import { validateStayDates, STAY_DATE_MESSAGES } from '@/lib/booking-dates';
 import { alertAdmin } from '@/lib/alert';
 import { callTelegram } from '@/lib/bot-token';
+import {
+  fakeRef,
+  findOpenDuplicate,
+  isBotRequest,
+  isHoneypotFilled,
+  LIMIT_MESSAGES,
+  registerSubmission,
+} from '@/lib/form-guard';
 
 // ---- Telegram config (same env as bookings) ----
 const TELEGRAM_ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID!;
@@ -122,6 +130,17 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
+
+    // Anti-spam (src/lib/form-guard.ts). A filled honeypot gets a fake success
+    // so the bot does not learn it was dropped.
+    if (isHoneypotFilled(body)) {
+      console.warn('[LEAD] honeypot filled, dropped');
+      return NextResponse.json({ success: true, bookingRef: fakeRef(), isPriceOnRequest: true, estimatedPrice: null });
+    }
+    if (await isBotRequest()) {
+      return NextResponse.json({ error: 'Запрос отклонён. Обновите страницу и попробуйте ещё раз.' }, { status: 403 });
+    }
+
     const parsed = leadSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -183,6 +202,12 @@ export async function POST(request: NextRequest) {
 
     const db = adminDb();
 
+    // Database-side limit per phone and per IP (migration 025).
+    const limit = await registerSubmission(db, 'lead', ip, data.phone);
+    if (limit !== 'ok') {
+      return NextResponse.json({ error: LIMIT_MESSAGES[limit] }, { status: 429 });
+    }
+
     // Guest profile by phone (reused if the client already exists).
     let profileId: string;
     const { data: existingProfile } = await db
@@ -236,6 +261,19 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Не удалось сохранить питомца' }, { status: 500 });
       }
       petId = np.id;
+    }
+
+    // Same request sent again (double click, resend): answer with the
+    // existing one instead of a second record and a second Telegram message.
+    const duplicate = await findOpenDuplicate(db, profileId, petId, data.startDate, data.endDate);
+    if (duplicate) {
+      return NextResponse.json({
+        success: true,
+        bookingRef: duplicate.slice(0, 8).toUpperCase(),
+        isPriceOnRequest,
+        estimatedPrice,
+        duplicate: true,
+      });
     }
 
     // Pending booking ("ожидает"): a request, it does NOT hold the dates
