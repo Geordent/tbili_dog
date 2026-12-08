@@ -217,7 +217,7 @@ ${(() => {
     const label = list.length > 1 ? 'Услуги' : 'Услуга';
     return `🛎️ *${label}:* ${escapeMarkdown(names)}`;
   })()}
-📅 *Даты:* ${formatDate(data.startDate)} \- ${formatDate(data.endDate)} \\(${days} дн\\.\\)
+📅 *Даты:* ${formatDate(data.startDate)} \\- ${formatDate(data.endDate)} \\(${days} дн\\.\\)
 💰 *Итого:* *${data.priceOnRequest ? 'по договорённости' : `${escapeMarkdown(data.totalPrice)} GEL`}*
 
 ${data.notes ? `💬 *Комментарий:* ${escapeMarkdown(data.notes)}` : ''}`;
