@@ -157,7 +157,9 @@ export default function BookingForm({
   });
 
   const serviceType = watch('serviceType');
-  const serviceTypes = watch('serviceTypes') || [serviceType];
+  const watchedServiceTypes = watch('serviceTypes');
+  // Memoized so the useMemo hooks below do not see a new array on every render.
+  const serviceTypes = useMemo(() => watchedServiceTypes || [serviceType], [watchedServiceTypes, serviceType]);
   const paymentMethod = watch('paymentMethod');
 
   // Derived from DB-driven services: which to show + negotiable-price flags.

@@ -11,7 +11,6 @@ import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { format } from 'date-fns';
 import {
   Calendar,
-  Dog,
   User,
   LogOut,
   Phone,
@@ -250,7 +249,7 @@ export default function DashboardContent({
       }
 
       setShowPetModal(false);
-    } catch (err) {
+    } catch {
       setError(t('common.error'));
     } finally {
       setLoading(false);
@@ -264,7 +263,7 @@ export default function DashboardContent({
       const res = await fetch(`/api/pets/${petId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Failed to delete pet');
       setPets(pets.filter((p) => p.id !== petId));
-    } catch (err) {
+    } catch {
       alert(t('common.error'));
     }
   };
@@ -333,7 +332,7 @@ export default function DashboardContent({
       const { profile: updatedProfile } = await res.json();
       setProfile(updatedProfile);
       setShowProfileModal(false);
-    } catch (err) {
+    } catch {
       setError(t('common.error'));
     } finally {
       setLoading(false);
