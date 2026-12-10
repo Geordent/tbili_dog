@@ -14,6 +14,7 @@ import { signUpSchema, type SignUpData } from '@/lib/validations';
 import { authErrorKey } from '@/lib/auth-errors';
 import { safeReturnTo } from '@/lib/return-to';
 import { loadDraft } from '@/lib/booking-draft';
+import InAppBrowserHint from '@/components/InAppBrowserHint';
 import AuthCaptcha, { captchaEnabled, type AuthCaptchaHandle } from '@/components/AuthCaptcha';
 import { Mail, Lock, User, Phone, Loader2, AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
@@ -322,6 +323,7 @@ export default function RegisterPage() {
           </div>
 
           {/* Google Login */}
+          <InAppBrowserHint />
           <button
             onClick={handleGoogleLogin}
             disabled={isGoogleLoading || isLoading}

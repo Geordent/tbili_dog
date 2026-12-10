@@ -8,6 +8,7 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { alertAdmin } from '@/lib/alert';
+import { authErrorKey } from '@/lib/auth-errors';
 
 // Admin client to bypass RLS for profile creation
 function getAdminClient() {
@@ -129,6 +130,12 @@ export async function GET(request: NextRequest) {
       const redirectUrl = next.startsWith('/') ? `${siteUrl}${next}` : `${siteUrl}/${next}`;
       return NextResponse.redirect(redirectUrl);
     } else {
+      // Sign-in started in one browser and finished in another (typically
+      // Telegram's built-in browser): not a failure of ours. Send the client to
+      // the login page with a hint instead of the home page.
+      if (authErrorKey(error) === 'openInBrowser') {
+        return NextResponse.redirect(`${siteUrl}/auth/login?hint=open-in-browser`);
+      }
       console.error('Code exchange error:', error);
     }
   }

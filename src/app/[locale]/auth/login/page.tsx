@@ -13,6 +13,7 @@ import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { signInSchema, type SignInData } from '@/lib/validations';
 import { authErrorKey } from '@/lib/auth-errors';
 import { safeReturnTo } from '@/lib/return-to';
+import InAppBrowserHint from '@/components/InAppBrowserHint';
 import AuthCaptcha, { captchaEnabled, type AuthCaptchaHandle } from '@/components/AuthCaptcha';
 import { Mail, Lock, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 
@@ -34,13 +35,19 @@ export default function LoginPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlError = params.get('error');
-    if (urlError) {
+    if (params.get('hint') === 'open-in-browser') {
+      // Came back from /auth/callback after a Google sign-in that could not finish.
+      setError(t('authErrors.openInBrowser'));
+      params.delete('hint');
+      window.history.replaceState({}, '', window.location.pathname + (params.toString() ? `?${params}` : ''));
+    } else if (urlError) {
       setError(decodeURIComponent(urlError));
       // Clean up URL
       params.delete('error');
       window.history.replaceState({}, '', window.location.pathname + (params.toString() ? `?${params}` : ''));
     }
-  }, []);
+    // The URL params are removed after the first read, so a re-run is harmless.
+  }, [t]);
 
   const {
     register,
@@ -235,6 +242,7 @@ export default function LoginPage() {
           </div>
 
           {/* Google Login */}
+          <InAppBrowserHint />
           <button
             onClick={handleGoogleLogin}
             disabled={isGoogleLoading || isLoading}

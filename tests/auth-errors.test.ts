@@ -14,6 +14,7 @@ describe('authErrorKey', () => {
     expect(authErrorKey({ code: 'email_not_confirmed' })).toBe('emailNotConfirmed');
     expect(authErrorKey({ code: 'signup_disabled' })).toBe('signupDisabled');
     expect(authErrorKey({ code: 'captcha_failed' })).toBe('captchaFailed');
+    expect(authErrorKey({ code: 'pkce_code_verifier_not_found' })).toBe('openInBrowser');
     expect(authErrorKey({ message: 'captcha protection: request disallowed (no-captcha-response)' })).toBe('captchaFailed');
   });
 
@@ -30,7 +31,7 @@ describe('authErrorKey', () => {
   it('every key has a text in ru / en / ka', () => {
     const keys: (AuthErrorKey | 'checkEmail')[] = [
       'emailTaken', 'weakPassword', 'invalidEmail', 'emailSendFailed', 'tooManyAttempts',
-      'invalidCredentials', 'emailNotConfirmed', 'signupDisabled', 'captchaFailed', 'unknown', 'checkEmail',
+      'invalidCredentials', 'emailNotConfirmed', 'signupDisabled', 'captchaFailed', 'openInBrowser', 'unknown', 'checkEmail',
     ];
     for (const locale of ['ru', 'en', 'ka']) {
       const m = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'));

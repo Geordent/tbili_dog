@@ -248,6 +248,7 @@
     "invalidCredentials": "Wrong email or password.",
     "emailNotConfirmed": "Your email is not confirmed yet. Message us on Telegram and we will help you sign in.",
     "signupDisabled": "Email sign-up is temporarily unavailable. Sign in with Google or message us on Telegram.",
+    "openInBrowser": "Open the site in a regular browser (Safari or Chrome) and sign in again. Google sign-in does not finish inside Telegram's built-in browser.",
     "unknown": "Something went wrong. Please try again.",
     "checkEmail": "We sent you an email with a confirmation link. Open it to finish signing up.",
     "captchaRequired": "Please confirm you are not a robot (tick the box above).",

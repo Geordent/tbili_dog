@@ -13,6 +13,7 @@ export type AuthErrorKey =
   | 'emailNotConfirmed'
   | 'signupDisabled'
   | 'captchaFailed'
+  | 'openInBrowser'
   | 'unknown';
 
 export function authErrorKey(err: { code?: string | null; message?: string | null; status?: number } | null | undefined): AuthErrorKey {
@@ -20,6 +21,8 @@ export function authErrorKey(err: { code?: string | null; message?: string | nul
   const code = (err.code || '').toLowerCase();
   const msg = (err.message || '').toLowerCase();
 
+  // Google sign-in started in one browser (e.g. Telegram's) and finished in another.
+  if (code === 'pkce_code_verifier_not_found' || msg.includes('code verifier')) return 'openInBrowser';
   if (code === 'captcha_failed' || msg.includes('captcha')) return 'captchaFailed';
   if (code === 'user_already_exists' || code === 'email_exists' || msg.includes('already registered')) {
     return 'emailTaken';
