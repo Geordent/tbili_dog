@@ -4,6 +4,7 @@
 // ============================================
 
 import { NextRequest, NextResponse } from 'next/server';
+import { visitBusyReason } from '@/lib/booking-db-error';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { getAdminContext } from '@/lib/admin';
@@ -176,12 +177,15 @@ export async function POST(request: NextRequest) {
 
   if (error || !booking) {
     const msg = (error?.message || '').toLowerCase();
+    const busy = visitBusyReason(error?.message, true);
     const closed = msg.includes('закрыт');
     const noSpots = closed || msg.includes('not available') || msg.includes('заняты');
     console.error('[ADMIN BOOKINGS] booking error:', error);
     return NextResponse.json(
       {
-        error: closed
+        error: busy
+          ? busy
+          : closed
           ? 'На эти даты приём закрыт. Сначала откройте даты в календаре.'
           : noSpots
             ? 'На эти даты нет свободных мест'

@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { precheckAvailability } from '@/lib/full-days';
 
 // Fake DB: the day is full of confirmed boarding; `closed` = admin-closed ranges.
-function fakeDb(closed: { start_date: string; end_date: string }[] = []) {
+function fakeDb(closed: { start_date: string; end_date: string }[] = [], visitClash: string | null = null) {
   const calls: string[] = [];
   const chain = {
     select: () => chain,
@@ -13,6 +13,7 @@ function fakeDb(closed: { start_date: string; end_date: string }[] = []) {
   const db = {
     rpc: (name: string) => {
       calls.push(name);
+      if (name === 'home_visit_conflict') return Promise.resolve({ data: visitClash, error: null });
       return Promise.resolve({
         data: [{ can_book: false, reason: 'На дату 2031-05-10 все места заняты', available_spots: 0, user_bookings_count: 0 }],
         error: null,
@@ -53,5 +54,16 @@ describe('precheckAvailability (early check in /api/bookings)', () => {
       ok: false,
       error: 'На дату 2031-05-10 приём закрыт',
     });
+  });
+
+  it('a home visit on a day with a confirmed home visit gets the DB reason (migration 027)', async () => {
+    const reason = 'На дату 2031-05-10 ситтер уже занят у другого клиента. Выберите другой день';
+    const { db, calls } = fakeDb([], reason);
+    const slots = [{ start: '11:00', end: '13:00' }];
+    expect(await precheckAvailability(db, ['daycare'], '2031-05-10', '2031-05-10', slots)).toEqual({ ok: false, error: reason });
+    expect(calls).toContain('home_visit_conflict');
+    expect(calls).not.toContain('check_booking_availability');
+    const free = fakeDb([], null);
+    expect(await precheckAvailability(free.db, ['daycare'], '2031-05-10', '2031-05-10', slots)).toEqual({ ok: true });
   });
 });
