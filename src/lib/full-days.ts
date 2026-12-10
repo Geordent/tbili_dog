@@ -193,3 +193,36 @@ export async function reportWaitingOnFullDays(db: SupabaseClient, bookingId: str
     return 0;
   }
 }
+
+/**
+ * Early check of a new request before it is saved (/api/bookings), so the
+ * client gets a clear message. The booking trigger in the DB still decides.
+ * - Boarding: boarding capacity and closed days (check_booking_availability).
+ * - Home visits / grooming take no place (migration 026): only days closed
+ *   by an admin. They must never be refused because boarding filled the day.
+ * Fails open on a DB error (the trigger still guards capacity).
+ */
+export async function precheckAvailability(
+  db: SupabaseClient,
+  services: readonly string[],
+  start: string,
+  end: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (takesPlace({ service_types: [...services] })) {
+    const { data, error } = await db.rpc('check_booking_availability', {
+      p_start_date: start,
+      p_end_date: end,
+      p_user_id: null,
+    });
+    if (error) {
+      console.error('Availability check failed:', error);
+      return { ok: true };
+    }
+    const check = Array.isArray(data) ? data[0] : null;
+    if (check && !check.can_book) return { ok: false, error: check.reason || 'Selected dates are not available' };
+    return { ok: true };
+  }
+  const closed = await closedDaysOf(db, start, end);
+  if (closed.length > 0) return { ok: false, error: `На дату ${closed[0]} приём закрыт` };
+  return { ok: true };
+}

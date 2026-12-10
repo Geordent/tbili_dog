@@ -119,7 +119,6 @@ export default function BookingForm({
 
   // Date range state
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
-  const [unavailableDates, setUnavailableDates] = useState<Date[]>([]);
   // Days closed by an admin: the only blocked days for home visits.
   const [closedDates, setClosedDates] = useState<Date[]>([]);
   // Home visits: visit times (same every day) and the compact date picker.
@@ -319,9 +318,6 @@ export default function BookingForm({
 
         if (response.ok) {
           const data = await response.json();
-          setUnavailableDates(
-            data.unavailableDates.map((d: string) => new Date(d))
-          );
           setClosedDates((data.closedDates ?? []).map((d: string) => new Date(d)));
         }
       } catch (error) {
@@ -783,10 +779,10 @@ export default function BookingForm({
               selected={dateRange}
               onSelect={setDateRange}
               locale={dateLocale}
-              disabled={[
-                { before: new Date() },
-                ...unavailableDates.map((date) => date),
-              ]}
+              // Only past days and days closed by an admin are crossed out.
+              // A day full of boarding stays selectable: the request answers
+              // "все места заняты" for boarding, while grooming (no place) still goes through.
+              disabled={[{ before: new Date() }, ...closedDates]}
               numberOfMonths={1}
               showOutsideDays
               modifiers={{
