@@ -8,6 +8,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { visitBusyReason } from '@/lib/booking-db-error';
+import { logRefusal } from '@/lib/refusals';
 import { createClient } from '@supabase/supabase-js';
 import { LRUCache } from 'lru-cache';
 import { z } from 'zod';
@@ -305,6 +306,16 @@ export async function POST(request: NextRequest) {
       const closed = m.includes('закрыт');
       const noSpots = closed || m.includes('not available') || m.includes('заняты');
       console.error('[BOOKING] insert error:', bErr);
+      if (noSpots) {
+        await logRefusal(db, {
+          message: bErr?.message,
+          services: chosen,
+          start: data.startDate,
+          end: data.endDate,
+          source: 'lead',
+          phone: data.phone,
+        });
+      }
       return NextResponse.json(
         {
           error: busy

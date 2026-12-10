@@ -19,6 +19,7 @@ import { alertAdmin } from '@/lib/alert';
 import { callTelegram } from '@/lib/bot-token';
 import { resolveClientProfile, sessionUserId } from '@/lib/client-profile';
 import { precheckAvailability } from '@/lib/full-days';
+import { logRefusal } from '@/lib/refusals';
 import {
   fakeRef,
   findOpenDuplicate,
@@ -426,6 +427,14 @@ export async function POST(request: NextRequest) {
 
     const early = await precheckAvailability(supabaseAdmin, selectedServices, data.startDate, data.endDate, visitPlan.slots);
     if (!early.ok) {
+      await logRefusal(supabaseAdmin, {
+        message: early.error,
+        services: selectedServices,
+        start: data.startDate,
+        end: data.endDate,
+        source: 'site',
+        phone: data.phone,
+      });
       return NextResponse.json({ error: early.error }, { status: 409 });
     }
 
@@ -536,6 +545,15 @@ export async function POST(request: NextRequest) {
 
       // Check if it's an availability error from the trigger
       if (bookingError.message?.includes('not available')) {
+        // Refused by the DB trigger (a race the early check could not see).
+        await logRefusal(supabaseAdmin, {
+          message: bookingError.message,
+          services: selectedServices,
+          start: data.startDate,
+          end: data.endDate,
+          source: 'site',
+          phone: data.phone,
+        });
         return NextResponse.json(
           { error: bookingError.message.replace(/^.*?Booking not available:\s*/i, '') },
           { status: 409 }
