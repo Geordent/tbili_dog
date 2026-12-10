@@ -39,3 +39,25 @@ describe('compactDays', () => {
     expect(compactDays([])).toBe('');
   });
 });
+
+describe('homeVisitsWaiting (migration 027: one confirmed home visit per day)', () => {
+  it('lists home-visit requests that share a day with the confirmed visit', async () => {
+    const { homeVisitsWaiting, isHomeVisit } = await import('@/lib/full-days');
+    const confirmed = { id: 'ok', start_date: '2031-05-10', end_date: '2031-05-11' };
+    const pending = [
+      c('ok', 'p0', '2031-05-10', '2031-05-11'), // itself
+      c('w1', 'p1', '2031-05-11', '2031-05-13'),
+      c('w2', 'p2', '2031-05-12', '2031-05-12'), // another day
+      c('w3', 'p3', '2031-05-10', '2031-05-10'),
+    ];
+    const r = homeVisitsWaiting(confirmed, pending);
+    expect(r.waiting.map((w) => w.id)).toEqual(['w1', 'w3']);
+    expect(r.days).toEqual(['2031-05-10', '2031-05-11']);
+
+    const slots = [{ start: '10:00', end: '12:00' }];
+    expect(isHomeVisit({ service_type: 'daycare', service_types: ['daycare'], visit_slots: slots })).toBe(true);
+    expect(isHomeVisit({ service_type: 'daycare', service_types: ['daycare'], visit_slots: null })).toBe(false);
+    expect(isHomeVisit({ service_type: 'grooming', service_types: ['grooming'], visit_slots: slots })).toBe(false);
+    expect(isHomeVisit({ service_type: 'hotel', service_types: ['hotel', 'daycare'], visit_slots: slots })).toBe(false);
+  });
+});

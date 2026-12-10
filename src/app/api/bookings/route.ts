@@ -424,7 +424,7 @@ export async function POST(request: NextRequest) {
     // admin, so they must NOT go through check_booking_availability: a day
     // full of confirmed boarding would wrongly answer "все места заняты".
 
-    const early = await precheckAvailability(supabaseAdmin, selectedServices, data.startDate, data.endDate);
+    const early = await precheckAvailability(supabaseAdmin, selectedServices, data.startDate, data.endDate, visitPlan.slots);
     if (!early.ok) {
       return NextResponse.json({ error: early.error }, { status: 409 });
     }
@@ -537,7 +537,7 @@ export async function POST(request: NextRequest) {
       // Check if it's an availability error from the trigger
       if (bookingError.message?.includes('not available')) {
         return NextResponse.json(
-          { error: bookingError.message },
+          { error: bookingError.message.replace(/^.*?Booking not available:\s*/i, '') },
           { status: 409 }
         );
       }

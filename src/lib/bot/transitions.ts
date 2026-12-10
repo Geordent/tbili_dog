@@ -1,6 +1,7 @@
 // Telegram bot: booking status transitions from buttons. Moved out of the route as is.
 import { format, parseISO } from 'date-fns';
 import { closedDaysOf, compactDays, fullDaysOf } from '@/lib/full-days';
+import { visitBusyReason } from '@/lib/booking-db-error';
 import { toFullPhone } from '@/lib/phone';
 import { ADMIN_GROUP_ID, getSupabaseAdmin } from './shared';
 
@@ -20,8 +21,10 @@ export type TransitionResult =
   | { ok: true }
   | {
       ok: false;
-      reason: 'not_found' | 'wrong_status' | 'no_spots' | 'closed' | 'error';
+      reason: 'not_found' | 'wrong_status' | 'no_spots' | 'closed' | 'visit_busy' | 'error';
       currentStatus?: string;
+      /** For visit_busy: the DB reason (which day and time the sitter is busy). */
+      detail?: string;
     };
 
 /**
@@ -49,6 +52,8 @@ export async function transitionBookingStatus(
     // Confirming re-checks capacity in the DB (migration 024): a request does
     // not hold a place, so the days may have filled up or been closed since.
     const msg = (error.message || '').toLowerCase();
+    const busy = visitBusyReason(error.message, true);
+    if (busy) return { ok: false, reason: 'visit_busy', detail: busy };
     if (msg.includes('закрыт')) return { ok: false, reason: 'closed' };
     if (msg.includes('not available') || msg.includes('заняты')) return { ok: false, reason: 'no_spots' };
     return { ok: false, reason: 'error' };
@@ -203,6 +208,9 @@ export async function replyTransitionFailure(
   if (result.reason === 'wrong_status') {
     const label = STATUS_LABELS_RU[result.currentStatus ?? ''] ?? result.currentStatus ?? '?';
     head = `⚠️ Нельзя ${verb}: бронь уже «${esc(label)}». Обновите список броней.`;
+  } else if (result.reason === 'visit_busy') {
+    head = `⚠️ Нельзя ${verb}: ${esc(result.detail ?? 'ситтер в это время занят')}.`;
+    advice = 'Заявка осталась в ожидании. Свяжитесь с клиентом и предложите другое время или отклоните заявку.';
   } else if (result.reason === 'no_spots') {
     const full = info ? await fullDaysOf(getSupabaseAdmin(), info.start, info.end) : [];
     head = `⚠️ Нельзя ${verb}: на эти даты уже нет свободных мест` + (full.length ? ` (заняты ${compactDays(full)})` : '') + '.';
