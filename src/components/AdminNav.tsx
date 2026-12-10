@@ -6,13 +6,14 @@
 // always-orange "Брони и календарь" button looked like the active tab.
 
 import { Link, usePathname } from '@/i18n/routing';
-import { Settings, CalendarDays, Users, Star, BookOpen } from 'lucide-react';
+import { Settings, CalendarDays, Users, Star, BookOpen, BarChart3 } from 'lucide-react';
 
 const TABS = [
   { href: '/admin', label: 'Настройки бизнеса', Icon: Settings },
   { href: '/admin/bookings', label: 'Брони и календарь', Icon: CalendarDays },
   { href: '/admin/clients', label: 'База клиентов', Icon: Users },
   { href: '/admin/reviews', label: 'Отзывы', Icon: Star },
+  { href: '/admin/stats', label: 'Статистика', Icon: BarChart3 },
 ] as const;
 
 const ACTIVE =
