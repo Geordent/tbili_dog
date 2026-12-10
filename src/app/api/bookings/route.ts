@@ -18,6 +18,7 @@ import { notifyClientBookingCreated } from '@/lib/telegram-notify';
 import { alertAdmin } from '@/lib/alert';
 import { callTelegram } from '@/lib/bot-token';
 import { resolveClientProfile, sessionUserId } from '@/lib/client-profile';
+import { precheckAvailability } from '@/lib/full-days';
 import {
   fakeRef,
   findOpenDuplicate,
@@ -416,29 +417,16 @@ export async function POST(request: NextRequest) {
     // cron (/api/cron/expire-pending) closes requests whose start day passed.
 
     // ============================================
-    // DOUBLE CHECK AVAILABILITY (Race condition protection)
+    // EARLY AVAILABILITY CHECK (friendly message; the DB trigger decides)
     // ============================================
+    // Only boarding takes a place (migration 026). Home visits and grooming
+    // ignore boarding capacity and are refused only on days closed by an
+    // admin, so they must NOT go through check_booking_availability: a day
+    // full of confirmed boarding would wrongly answer "все места заняты".
 
-    const { data: availabilityCheck, error: availError } = await supabaseAdmin.rpc(
-      'check_booking_availability',
-      {
-        p_start_date: data.startDate,
-        p_end_date: data.endDate,
-        p_user_id: null, // Guest booking without auth
-      }
-    );
-
-    if (availError) {
-      console.error('Availability check failed:', availError);
-      // Continue without the check if function doesn't exist
-    } else if (availabilityCheck && availabilityCheck.length > 0) {
-      const check = availabilityCheck[0];
-      if (!check.can_book) {
-        return NextResponse.json(
-          { error: check.reason || 'Selected dates are not available' },
-          { status: 409 }
-        );
-      }
+    const early = await precheckAvailability(supabaseAdmin, selectedServices, data.startDate, data.endDate);
+    if (!early.ok) {
+      return NextResponse.json({ error: early.error }, { status: 409 });
     }
 
     // ============================================
