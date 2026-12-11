@@ -115,7 +115,7 @@ export default function LoginPage() {
         setIsGoogleLoading(false);
       }
       // Note: On success, the page will redirect, so we don't reset loading
-    } catch (err) {
+    } catch {
       setError(t('errors.somethingWrong'));
       setIsGoogleLoading(false);
     }

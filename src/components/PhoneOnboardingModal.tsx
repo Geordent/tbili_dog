@@ -7,7 +7,7 @@
 
 import { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
-import { Phone, Loader2, X, AlertCircle } from 'lucide-react';
+import { Phone, Loader2, AlertCircle } from 'lucide-react';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import type { User } from '@supabase/supabase-js';
 import { loadDraft } from '@/lib/booking-draft';

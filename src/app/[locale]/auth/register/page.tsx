@@ -133,7 +133,7 @@ export default function RegisterPage() {
         setError(authError.message);
         setIsGoogleLoading(false);
       }
-    } catch (err) {
+    } catch {
       setError(t('errors.somethingWrong'));
       setIsGoogleLoading(false);
     }
